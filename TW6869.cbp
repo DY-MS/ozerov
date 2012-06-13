@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<CodeBlocks_project_file>
+	<FileVersion major="1" minor="6" />
+	<Project>
+		<Option title="TW6869" />
+		<Option makefile_is_custom="1" />
+		<Option pch_mode="2" />
+		<Option compiler="gcc" />
+		<Build>
+			<Target title="Debug">
+				<Option output="bin/Debug/TW6869" prefix_auto="1" extension_auto="1" />
+				<Option object_output="obj/Debug/" />
+				<Option type="1" />
+				<Option compiler="gcc" />
+				<Compiler>
+					<Add option="-g" />
+				</Compiler>
+			</Target>
+			<Target title="Release">
+				<Option output="bin/Release/TW6869" prefix_auto="1" extension_auto="1" />
+				<Option object_output="obj/Release/" />
+				<Option type="0" />
+				<Option compiler="gcc" />
+				<Compiler>
+					<Add option="-O2" />
+				</Compiler>
+				<Linker>
+					<Add option="-s" />
+				</Linker>
+			</Target>
+		</Build>
+		<Compiler>
+			<Add option="`pkg-config gtk+-2.0 --cflags`" />
+			<Add option="-Wall" />
+		</Compiler>
+		<Linker>
+			<Add option="`pkg-config gtk+-2.0 --libs`" />
+		</Linker>
+		<Unit filename="Makefile" />
+		<Unit filename="README.txt" />
+		<Unit filename="i2c-sw.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="i2c-sw.h" />
+		<Unit filename="load.sh" />
+		<Unit filename="tw686x-alsa.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="tw686x-audio.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="tw686x-core.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="tw686x-device.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="tw686x-device.h" />
+		<Unit filename="tw686x-i2c.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="tw686x-reg.h" />
+		<Unit filename="tw686x-video.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="tw686x.h" />
+		<Unit filename="videobuf-dma-contig-tw.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="videobuf-dma-contig-tw.h" />
+		<Extensions>
+			<code_completion>
+				<search_path add="/usr/include" />
+				<search_path add="/usr/local/include" />
+				<search_path add="/usr/include/bits" />
+				<search_path add="/usr/lib/gcc/i486-linux-gnu/4.4.1/include" />
+				<search_path add="/usr/src/linux-headers-2.6.31-15/include" />
+			</code_completion>
+			<debugger />
+			<envvars />
+		</Extensions>
+	</Project>
+</CodeBlocks_project_file>
