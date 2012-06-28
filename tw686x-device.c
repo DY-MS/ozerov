@@ -1090,9 +1090,11 @@ int tw686x_dev_set_audio(struct tw686x_chip *chip, int samplerate, int bits, int
   tmp1 |= blksize << 19;
 
   tw_write(TW6864_R_AUDIO_CTRL1,  tmp1);
+//  printk(KERN_ERR "audio_ctl1=%X\n", tmp1);
 
   tmp2 = ((125000000 / samplerate) << 16) +
          ((125000000 % samplerate) << 16)/samplerate;
+//  printk(KERN_ERR "audio_ctl2=%d\n", samplerate);
 
   tw_write(TW6864_R_AUDIO_CTRL2,  tmp2);
 
@@ -1100,6 +1102,7 @@ int tw686x_dev_set_audio(struct tw686x_chip *chip, int samplerate, int bits, int
   tmp3 &= ~BIT(8);
   tmp3 |= (bits==8) ? BIT(8) : 0;
   tw_write(TW6864_R_AUDIO_CTRL3, tmp3);
+//  printk(KERN_ERR "audio_ctl3=%X\n", tmp3);
 
   return 0;
 }
@@ -1114,6 +1117,7 @@ int tw686x_dev_set_adma_buffer(struct tw686x_adev *dev, u32 buf_addr, int pb)
     else {
         tw_write(TW6864_R_CH8to15_CONFIG_REG_B(dev->channel_id), buf_addr);
     }
+//    printk(KERN_ERR "in set_adma_buffer: buf_addr - %x; pb - %d");
 
 	//daprintk(DPRT_LEVEL0, dev, "%s(%x %d)\n", __func__, buf_addr, pb);
 
@@ -1131,6 +1135,7 @@ void tw686x_dev_run_audio(struct tw686x_adev *dev, bool b_run)
 	u32  tmp1 = tw_read(TW6864_R_DMA_CHANNEL_ENABLE);
 
 	daprintk(DPRT_LEVEL0, dev, "%s(%d %d)\n", __func__, ch, b_run);
+//        printk(KERN_ERR "in run audio");
 
 	if(b_run) {
         tmp |= (1<<31);
@@ -1207,24 +1212,24 @@ static unsigned int tw6869_get_channel_addr(u8 ch)
         return addr;
 }
 
-u8 tw6869_get_audio_gain(struct tw686x_adev *dev, u8 ch)
+u8 tw6869_get_audio_gain(struct tw686x_adev *dev)
 {
         struct tw686x_chip *chip = dev->chip;
         u8 val;
-
-        val = tw_read(tw6869_get_channel_addr(ch));
-        printk(KERN_ERR "val=%d", val);
+        unsigned int addr;
+        addr = tw6869_get_channel_addr(dev->channel_id);
+        val = tw_read(tw6869_get_channel_addr(dev->channel_id));
         return val;
 }
 
-void tw6869_set_audio_gain(struct tw686x_adev *dev, u8 ch, u8 val)
+void tw6869_set_audio_gain(struct tw686x_adev *dev, u8 val)
 {
         struct tw686x_chip *chip = dev->chip;
 //        u8 old_val;
 //        u8 new_val;
-        u8 addr;
+        unsigned int addr;
 
-        addr = tw6869_get_channel_addr(ch);
+        addr = tw6869_get_channel_addr(dev->channel_id);
 //        old_val = tw_read(addr);
 //        new_val = old_val << 2;
         printk(KERN_ERR "before setting val=%d", tw_read(addr));

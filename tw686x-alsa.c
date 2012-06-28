@@ -73,6 +73,7 @@ static void tw686x_alsa_advance_one_period(struct tw686x_adev *dev)
   // period_idx - 1, just transferred,
   // period_idx,     being transferred
   // period_idx + 1, next buffer
+//  printk(KERN_ERR "in advance period: idx-%d; offset-%d", dev->period_idx, dev->read_offset);
   dev->dma_blk += dev->blksize;
   if (dev->period_idx + 1 == dev->blocks)
     dev->dma_blk -= dev->bufsize;
@@ -92,6 +93,7 @@ void tw686x_alsa_irq(struct tw686x_adev *dev, u32 dma_status, u32 pb_status)
   if (dev->pb_flag != pb)
   {
     daprintk(1, dev, "pb flag mismatch %d\n", pb);
+    printk(KERN_ERR "pb flag mismatch %d\n", pb);
 
     tw686x_dev_set_adma_buffer (dev, dev->dma_blk, dev->pb_flag);
     tw686x_alsa_advance_one_period(dev);
@@ -140,9 +142,8 @@ static int tw6869_capture_volume_get(struct snd_kcontrol *kcontrol,
                                        struct snd_ctl_elem_value *value)
 {
         struct tw686x_adev *dev = snd_kcontrol_chip(kcontrol);
-        u8 ch = value->id.numid - 1;
 
-        value->value.integer.value[0] = tw6869_get_audio_gain(dev, ch);
+        value->value.integer.value[0] = tw6869_get_audio_gain(dev);
 
         return 0;
 }
@@ -155,13 +156,11 @@ static int tw6869_capture_volume_put(struct snd_kcontrol *kcontrol,
         u8 ch = value->id.numid - 1;
         u8 old_val;
 
-        old_val = tw6869_get_audio_gain(dev, ch);
-        if (old_val == value->value.integer.value[0]) {
-                printk(KERN_ERR "not changed");
-                return 0;
-        }
+        old_val = tw6869_get_audio_gain(dev);
+        if (old_val == value->value.integer.value[0])
+            return 0;
 
-        tw6869_set_audio_gain(dev, ch, value->value.integer.value[0]);
+        tw6869_set_audio_gain(dev, value->value.integer.value[0]);
 
         return 1;
 }
@@ -199,14 +198,16 @@ static int snd_card_tw686x_capture_trigger(struct snd_pcm_substream * substream,
 //liran for test	spin_lock(dev->slock);      //!!! this lock may cause dead lock
 	if (cmd == SNDRV_PCM_TRIGGER_START) {
 		/* start dma */
-		dev->pb_flag = 0;
+//		dev->pb_flag = 0;
 
 		//将音频格式设置挪到这里
         tw686x_dev_set_audio(dev->chip, runtime->rate, runtime->sample_bits, runtime->channels, dev->blksize);
+//                printk(KERN_ERR "in trigger START", cmd);
 
 		tw686x_dev_run_audio(dev, true);
 	} else if (cmd == SNDRV_PCM_TRIGGER_STOP) {
 		/* stop dma */
+//                printk(KERN_ERR "in trigger STOP", cmd);
 		tw686x_dev_run_audio(dev, false);
 	} else {
 		err = -EINVAL;
@@ -230,6 +231,7 @@ static int snd_card_tw686x_capture_trigger(struct snd_pcm_substream * substream,
 static int dsp_buffer_init(struct tw686x_adev *dev)
 {
 	int err;
+        printk(KERN_ERR "in buffer init");
 
 	BUG_ON(!dev->bufsize);
 
@@ -249,6 +251,7 @@ static int dsp_buffer_init(struct tw686x_adev *dev)
 static int dsp_buffer_free(struct tw686x_adev *dev)
 {
 	BUG_ON(!dev->blksize);
+//        printk(KERN_ERR "in buffer free");
 
 	videobuf_dma_free(&dev->dma);
 
@@ -286,6 +289,7 @@ static int snd_card_tw686x_capture_prepare(struct snd_pcm_substream * substream)
     //tw686x_dev_set_audio(dev->chip, runtime->rate, runtime->sample_bits, runtime->channels, dev->blksize);
 
 	dev->rate = runtime->rate;
+//        printk("in prepare: dev->rate=%d; dev->bufsize=%d; dev->blksize=%d; runtime->rate=%d; runtime->period_size=%d; runtime->buffer_size=%d", dev->rate, dev->bufsize, dev->blksize, runtime->rate, runtime->period_size, runtime->buffer_size);
 
 	return 0;
 }
@@ -307,6 +311,8 @@ snd_card_tw686x_capture_pointer(struct snd_pcm_substream * substream)
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	snd_card_tw686x_pcm_t *pcm = runtime->private_data;
 	struct tw686x_adev *dev=pcm->dev;
+        printk(KERN_ERR "in pcm pointer, offset: dev->read_offset - %d, rate - %d", dev->read_offset, dev->rate);
+//        snd_printk(KERN_ERR "in pcm pointer, period_size - %d, buffer_size - %d, frames - %d", runtime->period_size, runtime->buffer_size, bytes_to_frames(runtime, dev->read_offset));
 
     //daprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, dev->read_offset);
 
@@ -319,20 +325,28 @@ snd_card_tw686x_capture_pointer(struct snd_pcm_substream * substream)
 
 static struct snd_pcm_hardware snd_card_tw686x_capture =
 {
-	.info =     (SNDRV_PCM_INFO_MMAP | SNDRV_PCM_INFO_INTERLEAVED |
+	.info =     (
+SNDRV_PCM_INFO_MMAP | 
+SNDRV_PCM_INFO_INTERLEAVED |
 				 SNDRV_PCM_INFO_BLOCK_TRANSFER |
+// |
 				 SNDRV_PCM_INFO_MMAP_VALID),
-  .formats = SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S8,
-  .rates = SNDRV_PCM_RATE_KNOT,
-  .rate_min = 8000,
-  .rate_max = 48000,
+  .formats = SNDRV_PCM_FMTBIT_S16_LE,
+  .rates = SNDRV_PCM_RATE_16000 ,
+//  .rate_min = 8000,
+//  .rate_max = 8000,
+  .rate_min = 16000,
+  .rate_max = 16000,
   .channels_min = 1,
   .channels_max = 1,
-  .buffer_bytes_max =	4096,
-  .period_bytes_min =	256,
-  .period_bytes_max =	1024,
+//  .buffer_bytes_max =	4096,
+//  .period_bytes_min =	256,
+//  .period_bytes_max =	1024,
+  .buffer_bytes_max = 4096,
+  .period_bytes_min = 1024,
+  .period_bytes_max = 1024,
   .periods_min      = 4,
-  .periods_max      = 8,
+  .periods_max      = 4,
 };
 
 static void snd_card_tw686x_runtime_free(struct snd_pcm_runtime *runtime)
@@ -340,6 +354,7 @@ static void snd_card_tw686x_runtime_free(struct snd_pcm_runtime *runtime)
 	snd_card_tw686x_pcm_t *pcm = runtime->private_data;
 	struct tw686x_adev *dev = pcm->dev;
 
+//    printk(KERN_ERR "in runtime free");
     daprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
 	kfree(pcm);
@@ -375,6 +390,7 @@ static int snd_card_tw686x_hw_params(struct snd_pcm_substream * substream,
 		return -EINVAL;
 
     daprintk(DPRT_LEVEL0, dev, "%s(bufsize=%d)\n", __func__, period_size * periods);
+    printk(KERN_ERR "in hw_params: period_size - %d; periods - %d; dev->blocks=%d; dev->blksize=%d", period_size, periods, dev->blocks, dev->blksize);
 
 	if (dev->blocks == periods &&
 	    dev->blksize == period_size)
@@ -393,6 +409,9 @@ static int snd_card_tw686x_hw_params(struct snd_pcm_substream * substream,
 
     dev->pb_flag    = 0;
     dev->period_idx = 0;
+
+    printk(KERN_ERR "HEREHERE");
+
 	dev->blocks  = periods;
 	dev->blksize = period_size;
 	dev->bufsize = period_size * periods;
@@ -543,6 +562,7 @@ static int snd_card_tw686x_capture_open(struct snd_pcm_substream * substream)
 	runtime->private_free = snd_card_tw686x_runtime_free;
 	runtime->hw = snd_card_tw686x_capture;
 
+/*
 	err = snd_pcm_hw_constraint_integer(runtime,
 						SNDRV_PCM_HW_PARAM_PERIODS);
 	if (err < 0)
@@ -552,6 +572,10 @@ static int snd_card_tw686x_capture_open(struct snd_pcm_substream * substream)
 						SNDRV_PCM_HW_PARAM_PERIODS, 2);
 	if (err < 0)
 		return err;
+*/
+
+
+//        printk(KERN_ERR "
 
 	return 0;
 }
@@ -564,6 +588,7 @@ static struct page *snd_card_tw686x_page(struct snd_pcm_substream *substream,
 					unsigned long offset)
 {
 	void *pageptr = substream->runtime->dma_area + offset;
+//        printk(KERN_ERR "in page");
 
 	snd_card_tw686x_t *card_tw686x = snd_pcm_substream_chip(substream);
 	struct tw686x_adev *dev = card_tw686x->dev;

@@ -365,22 +365,27 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	dma_error  = tw_read( TW6864_R_DMA_INT_ERROR );
 	dma_cmd    = tw_read( TW6864_R_DMA_CMD );
 
+//    printk(KERN_ERR "in tw686x_irq: dma_status - %d; dma_cmd - %x; pb_status - %d", dma_status, dma_cmd, pb_status);
     if( (dma_cmd & TW6864_R_DMA_CMD_RESETALL) && (dma_status || dma_error) ) {
         spin_lock(&chip->slock);
 
         for( i=0; i<chip->vid_count; i++ ) {
             if( (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i))/* || (dma_error & TW6864_R_DMA_VINT_FIFO(i))*/ ) {
+                printk(KERN_ERR "in video irq; channel %d", i);
                 vdev = chip->vid_dev[i];
                 tw686x_video_irq( vdev, dma_status, pb_status );
             }
             else if( dma_error & TW6864_R_DMA_VINT_FIFO(i) ) {
+                printk(KERN_ERR "in video irq ERROR; channel %d", i);
                 vdev = chip->vid_dev[i];
                 tw686x_dev_run( vdev, false );
                 //dvprintk(0, vdev, "irq %x %x\n", dma_status, dma_error);
             }
         }
+//        printk(KERN_ERR "dma_status - %d; dma_error - %d; dma_cmd - %d; pb_status - %d", dma_status, dma_error, dma_cmd, pb_status);
         for( i=0; i<chip->aud_count; i++ ) {
             if( dma_status & TW6864_R_DMA_INT_STATUS_DMA(i+TW686X_AUDIO_BEGIN) ) {
+                printk(KERN_ERR "in audio irq, channel = %d", i);
                 adev = chip->aud_dev[i];
 #if(CaptureFLV)
                 tw686x_audio_irq( adev, dma_status, pb_status );
@@ -408,6 +413,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
         handled = 1;
         spin_unlock(&chip->slock);
     }
+//    printk(KERN_ERR "exit irq; dma_cmd = %x", dma_cmd);
 
 	return IRQ_RETVAL(handled);
 }
