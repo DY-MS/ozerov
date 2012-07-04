@@ -162,27 +162,12 @@ static void tw686x_assist_timeout(unsigned long data)
                 tw686x_video_start(dev);
             }
         }
-        if(CaptureFLV)
-        {
-            for(i=0; i<chip->aud_count; i++) {
-                if(chip->dma_restart & (1<<(TW686X_AUDIO_BEGIN+i))) {
-                    adev = chip->aud_dev[i];
-                    adev->period_idx  = 0;
-                    adev->read_offset = 0;
-                    adev->substream   = NULL;
-                    adev->dma_blk     = 0;
-                    tw686x_audio_trigger( adev, 1 );
-                }
-            }
-        }
-        else
-        {
-            for(i=0; i<chip->aud_count; i++) {
-                if(chip->dma_restart & (1<<(TW686X_AUDIO_BEGIN+i))) {
-                    adev = chip->aud_dev[i];
-                    adev->pb_flag = 0;
-                    tw686x_dev_run_audio(adev, true);
-                }
+// see later
+        for(i=0; i<chip->aud_count; i++) {
+            if(chip->dma_restart & (1<<(TW686X_AUDIO_BEGIN+i))) {
+                adev = chip->aud_dev;
+//                adev->pb_flag = 0;
+                tw686x_dev_run_audio(adev, true, i);
             }
         }
         chip->dma_restart = 0;
@@ -266,38 +251,22 @@ static int tw686x_setup(struct tw686x_chip *chip)
     }
 
     if(tw686x_audio) {
-        for( i=0; i<chip->aud_count; i++ ) {
             adev = kzalloc(sizeof(struct tw686x_adev), GFP_KERNEL);
             if (NULL == adev) {
                 return -ENOMEM;
             }
 
             adev->chip = chip;
-            adev->channel_id = i;
-            adev->slock= &chip->slock;
-            chip->aud_dev[i]= adev;
+//            adev->channel_id = i;
+            adev->slock = &chip->slock;
+            chip->aud_dev = adev;
 
-            if(CaptureFLV)
-            {
-                if (tw686x_audio_create(adev) < 0) {
-                    printk(KERN_ERR "%s: %s() Failed to create "
-                        "audio adapters %d\n", chip->name, __func__, i);
-                    kfree( adev );
-                    chip->aud_dev[i] = NULL;
-                    break;
-                }
+            if (tw686x_alsa_create(adev) < 0) {
+                printk(KERN_ERR "%s: %s() Failed to create "
+                    "audio adapter \n", chip->name, __func__);
+                kfree( adev );
+                chip->aud_dev = NULL;
             }
-            else
-            {
-                if (tw686x_alsa_create(adev) < 0) {
-                    printk(KERN_ERR "%s: %s() Failed to create "
-                        "audio adapters %d\n", chip->name, __func__, i);
-                    kfree( adev );
-                    chip->aud_dev[i] = NULL;
-                    break;
-                }
-            }
-        }
     }
 
 	if(chip->vid_count > 0) {
@@ -333,20 +302,11 @@ static void tw686x_unregister(struct tw686x_chip *chip)
         }
     }
 
-    for( i=0; i<chip->aud_count; i++ ) {
-        if(chip->aud_dev[i]) {
-            if(CaptureFLV)
-            {
-                tw686x_audio_free( chip->aud_dev[i] );
-            }
-            else
-            {
-                tw686x_alsa_free( chip->aud_dev[i] );
-            }
-            kfree( chip->aud_dev[i] );
-            chip->aud_dev[i] = NULL;
+        if(chip->aud_dev) {
+            tw686x_alsa_free( chip->aud_dev );
+            kfree( chip->aud_dev );
+            chip->aud_dev = NULL;
         }
-    }
 
 	iounmap(chip->bmmio);
 }
@@ -371,7 +331,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 
         for( i=0; i<chip->vid_count; i++ ) {
             if( (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i))/* || (dma_error & TW6864_R_DMA_VINT_FIFO(i))*/ ) {
-                printk(KERN_ERR "in video irq; channel %d", i);
+//                printk(KERN_ERR "in video irq; channel %d", i);
                 vdev = chip->vid_dev[i];
                 tw686x_video_irq( vdev, dma_status, pb_status );
             }
@@ -384,14 +344,10 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
         }
 //        printk(KERN_ERR "dma_status - %d; dma_error - %d; dma_cmd - %d; pb_status - %d", dma_status, dma_error, dma_cmd, pb_status);
         for( i=0; i<chip->aud_count; i++ ) {
+            adev = chip->aud_dev;
             if( dma_status & TW6864_R_DMA_INT_STATUS_DMA(i+TW686X_AUDIO_BEGIN) ) {
-                printk(KERN_ERR "in audio irq, channel = %d", i);
-                adev = chip->aud_dev[i];
-#if(CaptureFLV)
-                tw686x_audio_irq( adev, dma_status, pb_status );
-#else
-                tw686x_alsa_irq( adev, dma_status, pb_status );
-#endif
+//                printk(KERN_ERR "in audio irq, channel = %d", i);
+                tw686x_alsa_irq(adev, dma_status, pb_status, i);
             }
         }
 
@@ -403,11 +359,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
             //DMA time out
             tw686x_dev_setdma(chip, 0);
             tw686x_video_resetdma( chip, dma_cmd );
-#if(CaptureFLV)
-            //tw686x_audio_resetdma( chip, dma_cmd );
-#else
             //tw686x_alsa_resetdma( chip, dma_cmd );
-#endif
         }
 
         handled = 1;

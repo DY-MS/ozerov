@@ -38,19 +38,27 @@ MODULE_AUTHOR("liran <jli11@intersil.com>\n"
               "Leonid Moiseev <Leonid.Moiseev@tns-global.ru>");
 MODULE_LICENSE("GPL");
 
-static long tw686x_audio_nr = 0;
+//static long tw686x_audio_nr = 0;
 
 /*
  * PCM structure
  */
 
-typedef struct snd_card_tw686x_pcm {
+struct tw686x_pcm {
 	struct tw686x_adev *dev;
 
 	spinlock_t lock;
 
-	struct snd_pcm_substream *substream;
-} snd_card_tw686x_pcm_t;
+//        atomic_t	mem_alloc;
+//        unsigned char   *buf;
+        dma_addr_t      dma;
+        unsigned int 	read_offset;
+//        unsigned int	dma_blk;
+        unsigned int    pb_flag;
+        unsigned int    period_idx;
+
+//	struct snd_pcm_substream *substream;
+};
 
 
 /*
@@ -62,34 +70,60 @@ typedef struct snd_card_tw686x_pcm {
  *
  */
 
-static void tw686x_alsa_advance_one_period(struct tw686x_adev *dev)
+static void tw686x_alsa_advance_one_period(struct tw686x_pcm *pcm)
 {
-  dev->read_offset = dev->period_idx * dev->blksize;
-  dev->period_idx ++;
-  if (dev->period_idx == dev->blocks)
-    dev->period_idx = 0;
+        struct tw686x_adev *dev = pcm->dev;
+
+        pcm->read_offset = pcm->period_idx * dev->blksize;
+        pcm->period_idx++;
+        if (pcm->period_idx == dev->blocks)
+            pcm->period_idx = 0;
 
   // configure the next DMA buffer
   // period_idx - 1, just transferred,
   // period_idx,     being transferred
   // period_idx + 1, next buffer
-//  printk(KERN_ERR "in advance period: idx-%d; offset-%d", dev->period_idx, dev->read_offset);
-  dev->dma_blk += dev->blksize;
-  if (dev->period_idx + 1 == dev->blocks)
-    dev->dma_blk -= dev->bufsize;
+        pcm->dma += dev->blksize;
+        if (pcm->period_idx + 1 == dev->blocks)
+            pcm->dma -= dev->bufsize;
+        printk(KERN_ERR "in advance period: period_idx-%d; read_offset-%d; dev_blksize-%d; pcm_dma-%X", pcm->period_idx, pcm->read_offset, dev->blksize, pcm->dma);
 }
 
-void tw686x_alsa_irq(struct tw686x_adev *dev, u32 dma_status, u32 pb_status)
+
+void tw686x_alsa_irq(struct tw686x_adev *dev, u32 dma_status, u32 pb_status, int ch)
 {
-  int pb = (pb_status>>(dev->channel_id+TW686X_AUDIO_BEGIN)) & 1;
+        struct snd_pcm_str *pstr = &dev->snd_pcm->streams[SNDRV_PCM_STREAM_CAPTURE];
+        struct snd_pcm_substream *ss;
+        struct tw686x_pcm *pcm;
+        int pb;
 
-  //daprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, pb);
+        for (ss = pstr->substream; ss != NULL; ss = ss->next) {
+            if (snd_pcm_substream_chip(ss) != NULL && snd_pcm_substream_chip(ss) != dev
+                && ss->number == ch)
+                break;
+        }
 
-  /* next block addr */
 
-  /* update status & wake waiting readers */
-  tw686x_alsa_advance_one_period(dev);
+///// return error if ss is NULL
 
+
+        // 0 - p; 1 - b
+        pb = (pb_status>>(ss->number+TW686X_AUDIO_BEGIN)) & 1;
+
+
+        /* next block addr */
+
+        /* update status & wake waiting readers */
+        pcm = snd_pcm_substream_chip(ss);
+        tw686x_alsa_advance_one_period(pcm);
+        
+        tw686x_dev_set_adma_buffer(dev, pcm->dma, pb, ch);
+        printk(KERN_ERR "in alsa irq; channel-%d, pb-%d, dma-%X", ch, pb, pcm->dma);
+//        dev->pb_flag = 1 - dev->pb_flag;
+        snd_pcm_period_elapsed(ss);
+
+
+/*
   if (dev->pb_flag != pb)
   {
     daprintk(1, dev, "pb flag mismatch %d\n", pb);
@@ -101,29 +135,31 @@ void tw686x_alsa_irq(struct tw686x_adev *dev, u32 dma_status, u32 pb_status)
 
     snd_pcm_period_elapsed(dev->substream);
   }
-
-  tw686x_dev_set_adma_buffer (dev, dev->dma_blk, dev->pb_flag);
-  dev->pb_flag = 1 - dev->pb_flag;
-
-  snd_pcm_period_elapsed(dev->substream);
+*/
 }
 
+
+
+/*
 int tw686x_alsa_resetdma(struct tw686x_chip *chip, u32 dma_cmd)
 {
-    struct tw686x_adev *dev = NULL;
-	int i=0;
+        struct tw686x_adev *dev = NULL;
+        int i;
 
-	for(i=0; i<chip->aud_count; i++) {
-		if(dma_cmd & (1<<(TW686X_AUDIO_BEGIN+i))) {
-            dev = chip->aud_dev[i];
-            dev->pb_flag = 0;
-            tw686x_dev_run_audio( dev, true );
-		}
-	}
+        for (i=0; i<chip->aud_count; i++) {
+            if(dma_cmd & (1<<(TW686X_AUDIO_BEGIN+i))) {
+                dev = chip->aud_dev;
+//                dev->pb_flag = 0;
+                tw686x_dev_run_audio(dev, true);
+        }
+    }
 
     return 0;
 }
+*/
 
+
+/*
 //Mixer
 static int tw6869_capture_volume_info(struct snd_kcontrol *kcontrol,
                                         struct snd_ctl_elem_info *info)
@@ -173,43 +209,38 @@ static struct snd_kcontrol_new tw6869_capture_volume = {
         .get = tw6869_capture_volume_get,
         .put = tw6869_capture_volume_put,
 };
+*/
 
-
-/*
- * ALSA capture trigger
- *
- *   - One of the ALSA capture callbacks.
- *
- *   Called whenever a capture is started or stopped. Must be defined,
- *   but there's nothing we want to do here
- *
- */
 
 static int snd_card_tw686x_capture_trigger(struct snd_pcm_substream * substream,
 					  int cmd)
 {
-	struct snd_pcm_runtime *runtime = substream->runtime;
-	snd_card_tw686x_pcm_t *pcm = runtime->private_data;
-	struct tw686x_adev *dev=pcm->dev;
-	int err = 0;
+//        struct snd_pcm_runtime *runtime = substream->runtime;
+        struct tw686x_pcm *pcm = snd_pcm_substream_chip(substream);
+        struct tw686x_adev *dev = pcm->dev;
+        int err = 0;
 
-    daprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, (cmd == SNDRV_PCM_TRIGGER_START));
+//        daprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, (cmd == SNDRV_PCM_TRIGGER_START));
 
+////// add spinlock!!!
 //liran for test	spin_lock(dev->slock);      //!!! this lock may cause dead lock
-	if (cmd == SNDRV_PCM_TRIGGER_START) {
+
+//        printk(KERN_ERR "in capture trigger");
+        switch (cmd) {
+            case SNDRV_PCM_TRIGGER_START:
 		/* start dma */
 //		dev->pb_flag = 0;
-
-		//将音频格式设置挪到这里
-        tw686x_dev_set_audio(dev->chip, runtime->rate, runtime->sample_bits, runtime->channels, dev->blksize);
+//            tw686x_dev_set_audio(dev->chip, runtime->rate, runtime->sample_bits, runtime->channels, dev->blksize);
 //                printk(KERN_ERR "in trigger START", cmd);
 
-		tw686x_dev_run_audio(dev, true);
-	} else if (cmd == SNDRV_PCM_TRIGGER_STOP) {
+                tw686x_dev_run_audio(dev, true, substream->number);
+                break;
+            case SNDRV_PCM_TRIGGER_STOP:
 		/* stop dma */
 //                printk(KERN_ERR "in trigger STOP", cmd);
-		tw686x_dev_run_audio(dev, false);
-	} else {
+		tw686x_dev_run_audio(dev, false, substream->number);
+                break;
+            default:
 		err = -EINVAL;
 	}
 //liran for test	spin_unlock(dev->slock);
@@ -217,111 +248,27 @@ static int snd_card_tw686x_capture_trigger(struct snd_pcm_substream * substream,
 	return err;
 }
 
-/*
- * DMA buffer initialization
- *
- *   Uses V4L functions to initialize the DMA. Shouldn't be necessary in
- *  ALSA, but I was unable to use ALSA's own DMA, and had to force the
- *  usage of V4L's
- *
- *   - Copied verbatim from saa7134-oss.
- *
- */
 
-static int dsp_buffer_init(struct tw686x_adev *dev)
+static int snd_card_tw686x_capture_prepare(struct snd_pcm_substream * ss)
 {
-	int err;
-        printk(KERN_ERR "in buffer init");
-
-	BUG_ON(!dev->bufsize);
-
-	videobuf_dma_init(&dev->dma);
-	err = videobuf_dma_init_kernel(&dev->dma, PCI_DMA_FROMDEVICE,
-				       (dev->bufsize + PAGE_SIZE) >> PAGE_SHIFT);
-	return err;
-}
-
-/*
- * DMA buffer release
- *
- *   Called after closing the device, during snd_card_tw686x_capture_close
- *
- */
-
-static int dsp_buffer_free(struct tw686x_adev *dev)
-{
-	BUG_ON(!dev->blksize);
-//        printk(KERN_ERR "in buffer free");
-
-	videobuf_dma_free(&dev->dma);
-
-	dev->blocks  = 0;
-	dev->blksize = 0;
-	dev->bufsize = 0;
-
 	return 0;
 }
 
-/*
- * ALSA PCM preparation
- *
- *   - One of the ALSA capture callbacks.
- *
- *   Called right after the capture device is opened, this function configures
- *  the buffer using the previously defined functions, allocates the memory,
- *  sets up the hardware registers, and then starts the DMA. When this function
- *  returns, the audio should be flowing.
- *
- */
-
-static int snd_card_tw686x_capture_prepare(struct snd_pcm_substream * substream)
-{
-	struct snd_pcm_runtime *runtime = substream->runtime;
-	snd_card_tw686x_t *card_tw686x = snd_pcm_substream_chip(substream);
-	struct tw686x_adev *dev = card_tw686x->dev;
-	snd_card_tw686x_pcm_t *pcm = runtime->private_data;
-
-    daprintk(DPRT_LEVEL0, dev, "%s(%d, %d, %d)\n", __func__, runtime->rate, runtime->channels, runtime->sample_bits);
-
-	pcm->dev->substream = substream;
-
-    //liran:: moved this to trigger function, to avoid the audio format changed by system when some channels are capturing.
-    //tw686x_dev_set_audio(dev->chip, runtime->rate, runtime->sample_bits, runtime->channels, dev->blksize);
-
-	dev->rate = runtime->rate;
-//        printk("in prepare: dev->rate=%d; dev->bufsize=%d; dev->blksize=%d; runtime->rate=%d; runtime->period_size=%d; runtime->buffer_size=%d", dev->rate, dev->bufsize, dev->blksize, runtime->rate, runtime->period_size, runtime->buffer_size);
-
-	return 0;
-}
-
-/*
- * ALSA pointer fetching
- *
- *   - One of the ALSA capture callbacks.
- *
- *   Called whenever a period elapses, it must return the current hardware
- *  position of the buffer.
- *   Also resets the read counter used to prevent overruns
- *
- */
 
 static snd_pcm_uframes_t
 snd_card_tw686x_capture_pointer(struct snd_pcm_substream * substream)
 {
-	struct snd_pcm_runtime *runtime = substream->runtime;
-	snd_card_tw686x_pcm_t *pcm = runtime->private_data;
-	struct tw686x_adev *dev=pcm->dev;
-        printk(KERN_ERR "in pcm pointer, offset: dev->read_offset - %d, rate - %d", dev->read_offset, dev->rate);
+        struct tw686x_pcm *pcm = snd_pcm_substream_chip(substream);
+        struct snd_pcm_runtime *runtime = substream->runtime;
+//        struct tw686x_adev *dev = pcm->dev;
+        printk(KERN_ERR "in pcm pointer, offset: %d", pcm->read_offset);
 //        snd_printk(KERN_ERR "in pcm pointer, period_size - %d, buffer_size - %d, frames - %d", runtime->period_size, runtime->buffer_size, bytes_to_frames(runtime, dev->read_offset));
 
-    //daprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, dev->read_offset);
 
-	return bytes_to_frames(runtime, dev->read_offset);
+        return bytes_to_frames(runtime, pcm->read_offset);
 }
 
-/*
- * ALSA hardware capabilities definition
- */
+
 
 static struct snd_pcm_hardware snd_card_tw686x_capture =
 {
@@ -332,23 +279,24 @@ SNDRV_PCM_INFO_INTERLEAVED |
 // |
 				 SNDRV_PCM_INFO_MMAP_VALID),
   .formats = SNDRV_PCM_FMTBIT_S16_LE,
-  .rates = SNDRV_PCM_RATE_16000 ,
-//  .rate_min = 8000,
-//  .rate_max = 8000,
-  .rate_min = 16000,
-  .rate_max = 16000,
+  .rates = SNDRV_PCM_RATE_8000 ,
+  .rate_min = 8000,
+  .rate_max = 8000,
+//  .rate_min = 16000,
+//  .rate_max = 16000,
   .channels_min = 1,
   .channels_max = 1,
 //  .buffer_bytes_max =	4096,
 //  .period_bytes_min =	256,
 //  .period_bytes_max =	1024,
-  .buffer_bytes_max = 4096,
-  .period_bytes_min = 1024,
-  .period_bytes_max = 1024,
+  .buffer_bytes_max = 2048,
+  .period_bytes_min = 512,
+  .period_bytes_max = 512,
   .periods_min      = 4,
   .periods_max      = 4,
 };
 
+/*
 static void snd_card_tw686x_runtime_free(struct snd_pcm_runtime *runtime)
 {
 	snd_card_tw686x_pcm_t *pcm = runtime->private_data;
@@ -359,231 +307,128 @@ static void snd_card_tw686x_runtime_free(struct snd_pcm_runtime *runtime)
 
 	kfree(pcm);
 }
+*/
 
-
-/*
- * ALSA hardware params
- *
- *   - One of the ALSA capture callbacks.
- *
- *   Called on initialization, right before the PCM preparation
- *
- */
 
 static int snd_card_tw686x_hw_params(struct snd_pcm_substream * substream,
 				      struct snd_pcm_hw_params * hw_params)
 {
-	snd_card_tw686x_t *card_tw686x = snd_pcm_substream_chip(substream);
-	struct tw686x_adev *dev = card_tw686x->dev;
-	unsigned int period_size, periods;
-	struct scatterlist *list;
-	int err;
+        struct tw686x_pcm *pcm = snd_pcm_substream_chip(substream);
+        struct tw686x_adev *dev = pcm->dev;
+        int err;
 
-	period_size = params_period_bytes(hw_params);
-	periods = params_periods(hw_params);
+        if (atomic_read(&dev->hw_set) == 0) {
+            dev->blocks = params_periods(hw_params);
+            dev->blksize = params_period_bytes(hw_params);;
+            dev->bufsize = dev->blocks * dev->blksize;
+            dev->rate = params_rate(hw_params);
+            dev->bits = (params_format(hw_params) == 0) ? 8 : 16;
+            printk(KERN_ERR "in alsa hw params: first run: periods-%d, period_size (blksize)-%d, bufsize-%d, rate-%d, bits-%d, format-%d",
+                             dev->blocks, dev->blksize, dev->bufsize, dev->rate, dev->bits, params_format(hw_params));
+            tw686x_dev_set_audio(dev->chip, dev->rate, dev->bits, 1, dev->blksize);
+        }
+       
+        err = snd_pcm_lib_malloc_pages(substream, params_buffer_bytes(hw_params));
+        printk(KERN_ERR "err-%d", err);
+        if (err < 0)
+            return err;
 
-	if (period_size < 0x100 || period_size > 0x10000)
-		return -EINVAL;
-	if (periods < 2)
-		return -EINVAL;
-	if (period_size * periods > 1024 * 1024)
-		return -EINVAL;
+        pcm->period_idx = 0;
+        pcm->dma = substream->runtime->dma_area;
 
-    daprintk(DPRT_LEVEL0, dev, "%s(bufsize=%d)\n", __func__, period_size * periods);
-    printk(KERN_ERR "in hw_params: period_size - %d; periods - %d; dev->blocks=%d; dev->blksize=%d", period_size, periods, dev->blocks, dev->blksize);
+        //set hardware p-buffer
+        tw686x_dev_set_adma_buffer (dev, pcm->dma, 0, substream->number);
+        //set hardware b-buffer
+        pcm->dma += dev->blksize;
+        tw686x_dev_set_adma_buffer (dev, pcm->dma, 1, substream->number);
 
-	if (dev->blocks == periods &&
-	    dev->blksize == period_size)
-		return 0;
+       printk(KERN_ERR "substream dma_area-%X, dma_addr-%X, dma_bytes-%d", substream->runtime->dma_area, substream->runtime->dma_addr, substream->runtime->dma_bytes);
 
-	/* release the old buffer */
-	if (substream->runtime->dma_area) {
-#if(LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,32))
-		videobuf_dma_unmap(&dev->chip->pci->dev, &dev->dma);
-#else
-		videobuf_sg_dma_unmap(&dev->chip->pci->dev, &dev->dma);
-#endif
-		dsp_buffer_free(dev);
-		substream->runtime->dma_area = NULL;
-	}
-
-    dev->pb_flag    = 0;
-    dev->period_idx = 0;
-
-    printk(KERN_ERR "HEREHERE");
-
-	dev->blocks  = periods;
-	dev->blksize = period_size;
-	dev->bufsize = period_size * periods;
-
-	err = dsp_buffer_init(dev);
-	if (0 != err) {
-		dev->blocks  = 0;
-		dev->blksize = 0;
-		dev->bufsize = 0;
-		return err;
-	}
-
-#if(LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,32))
-	if (0 != (err = videobuf_dma_map(&dev->chip->pci->dev, &dev->dma))) {
-#else
-	if (0 != (err = videobuf_sg_dma_map(&dev->chip->pci->dev, &dev->dma))) {
-#endif
-		dsp_buffer_free(dev);
-		return err;
-	}
-
-    list = dev->dma.sglist;
-
-    daprintk(DPRT_LEVEL0, dev, "%s_%d: period_size %d, periods %d, sglen %d.\n",
-         __func__,
-         dev->channel_id,
-         period_size,
-         periods,
-         dev->dma.sglen);
-
-    dev->dma_blk = cpu_to_le32(sg_dma_address(list) - list->offset);
-    tw686x_dev_set_adma_buffer (dev, dev->dma_blk, 0);
-
-    dev->dma_blk += dev->blksize;
-    tw686x_dev_set_adma_buffer (dev, dev->dma_blk, 1);
-
-	/* I should be able to use runtime->dma_addr in the control
-	   byte, but it doesn't work. So I allocate the DMA using the
-	   V4L functions, and force ALSA to use that as the DMA area */
-
-#if(LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,32))
-	substream->runtime->dma_area = dev->dma.vaddr;
-#else
-	substream->runtime->dma_area = dev->dma.vmalloc;
-#endif
-	substream->runtime->dma_bytes = dev->bufsize;
-	substream->runtime->dma_addr = 0;
-
-	return 0;
+        return err;
 }
 
-/*
- * ALSA hardware release
- *
- *   - One of the ALSA capture callbacks.
- *
- *   Called after closing the device, but before snd_card_tw686x_capture_close
- *   It stops the DMA audio and releases the buffers.
- *
- */
 
 static int snd_card_tw686x_hw_free(struct snd_pcm_substream * substream)
 {
-	snd_card_tw686x_t *card_tw686x = snd_pcm_substream_chip(substream);
-	struct tw686x_adev *dev;
-
-	dev = card_tw686x->dev;
-
-    daprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-
-	if (substream->runtime->dma_area) {
-#if(LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,32))
-		videobuf_dma_unmap(&dev->chip->pci->dev, &dev->dma);
-#else
-		videobuf_sg_dma_unmap(&dev->chip->pci->dev, &dev->dma);
-#endif
-		dsp_buffer_free(dev);
-		substream->runtime->dma_area = NULL;
-	}
-
-	return 0;
+        printk(KERN_ERR "in hw free");
+        return snd_pcm_lib_free_pages(substream);
 }
 
-/*
- * ALSA capture finish
- *
- *   - One of the ALSA capture callbacks.
- *
- *   Called after closing the device.
- *
- */
-
-static int snd_card_tw686x_capture_close(struct snd_pcm_substream * substream)
-{
-	snd_card_tw686x_t *card_tw686x = snd_pcm_substream_chip(substream);
-	struct tw686x_adev *dev = card_tw686x->dev;
-
-    daprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-
-	if (card_tw686x->mute_was_on) {
-	}
-	return 0;
-}
-
-/*
- * ALSA capture start
- *
- *   - One of the ALSA capture callbacks.
- *
- *   Called when opening the device. It creates and populates the PCM
- *  structure
- *
- */
 
 static int snd_card_tw686x_capture_open(struct snd_pcm_substream * substream)
 {
 	struct snd_pcm_runtime *runtime = substream->runtime;
-	snd_card_tw686x_pcm_t *pcm;
-	snd_card_tw686x_t *card_tw686x = snd_pcm_substream_chip(substream);
-	struct tw686x_adev *dev;
-	int err;
+	struct tw686x_pcm *pcm;
+	struct tw686x_adev *dev = snd_pcm_substream_chip(substream);
+//	int err;
 
-	if (!card_tw686x) {
+
+        printk(KERN_ERR "in capture open");
+	if (!dev) {
 		printk(KERN_ERR "BUG: tw686x can't find device struct."
 				" Can't proceed with open\n");
 		return -ENODEV;
 	}
-	dev = card_tw686x->dev;
+//	daprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
-	daprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-
+/*
 	mutex_lock(&dev->lock);
 
-	dev->read_offset = 0;
+	pcm->read_offset = 0;
 
 	mutex_unlock(&dev->lock);
+*/
 
+//        printk(KERN_ERR "in alsa open: before kzalloc");
 	pcm = kzalloc(sizeof(*pcm), GFP_KERNEL);
 	if (pcm == NULL)
 		return -ENOMEM;
 
-	pcm->dev=dev;
 
+        // set hw params for first use
+        if (atomic_inc_return(&dev->snd_users) == 1)
+            atomic_set(&dev->hw_set, 0);
+        else
+            tw686x_dev_set_audio(dev->chip, dev->rate, dev->bits, 1, dev->blksize * atomic_read(&dev->snd_users));
+
+        
+	pcm->dev = dev;
 	spin_lock_init(&pcm->lock);
 
-	pcm->substream = substream;
-	runtime->private_data = pcm;
-	runtime->private_free = snd_card_tw686x_runtime_free;
+        snd_pcm_substream_chip(substream) = pcm; 
 	runtime->hw = snd_card_tw686x_capture;
 
-/*
-	err = snd_pcm_hw_constraint_integer(runtime,
-						SNDRV_PCM_HW_PARAM_PERIODS);
-	if (err < 0)
-		return err;
 
-	err = snd_pcm_hw_constraint_step(runtime, 0,
-						SNDRV_PCM_HW_PARAM_PERIODS, 2);
-	if (err < 0)
-		return err;
-*/
-
-
-//        printk(KERN_ERR "
+        printk(KERN_ERR "in alsa open: in the end");
 
 	return 0;
 }
+
+
+static int snd_card_tw686x_capture_close(struct snd_pcm_substream * substream)
+{
+        struct tw686x_pcm *pcm = snd_pcm_substream_chip(substream);
+        struct tw686x_adev *dev = pcm->dev;
+        snd_pcm_substream_chip(substream) = pcm->dev;
+
+        printk(KERN_ERR "in capture close");
+        // if device is not used
+        if (atomic_dec_return(&dev->snd_users) == 0)
+            atomic_set(&dev->hw_set, 0);
+
+//        printk(KERN_ERR "HERE IN CLOSE!!!!!!!!!!!! realeasing memory: bufsize-%d, dma-%X", pcm->dev->bufsize, pcm->dma);
+//        pci_free_consistent(pcm->dev->chip->pci, pcm->dev->bufsize,
+//                            pcm->buf, pcm->dma);
+        kfree(pcm);
+        return 0;
+}
+
 
 /*
  * page callback (needed for mmap)
  */
 
+/*
 static struct page *snd_card_tw686x_page(struct snd_pcm_substream *substream,
 					unsigned long offset)
 {
@@ -597,6 +442,7 @@ static struct page *snd_card_tw686x_page(struct snd_pcm_substream *substream,
 
 	return vmalloc_to_page(pageptr);
 }
+*/
 
 /*
  * ALSA capture callbacks definition
@@ -611,34 +457,48 @@ static struct snd_pcm_ops snd_card_tw686x_capture_ops = {
 	.prepare =		snd_card_tw686x_capture_prepare,
 	.trigger =		snd_card_tw686x_capture_trigger,
 	.pointer =		snd_card_tw686x_capture_pointer,
-	.page =			snd_card_tw686x_page,
+//	.page =			snd_card_tw686x_page,
 };
 
-/*
- * ALSA PCM setup
- *
- *   Called when initializing the board. Sets up the name and hooks up
- *  the callbacks
- *
- */
 
-static int snd_card_tw686x_pcm(snd_card_tw686x_t *card_tw686x, long device)
+static int snd_card_tw686x_pcm_init(struct tw686x_adev *dev)
 {
-	struct snd_pcm *pcm;
+	struct snd_pcm *snd_pcm;
+        struct snd_pcm_substream *ss;
 	int err;
+        int i;
+        printk(KERN_ERR "in pcm init");
 
-	daprintk(DPRT_LEVEL0, card_tw686x->dev, "%s()\n", __func__);
+//	daprintk(DPRT_LEVEL0, card_tw686x->dev, "%s()\n", __func__);
 
-	if ((err = snd_pcm_new(card_tw686x->card, "TW6869 PCM", device, 0, 1, &pcm)) < 0)
+	if ((err = snd_pcm_new(dev->snd_card, "TW6869 PCM", 0, 0, dev->chip->aud_count, &snd_pcm)) < 0)
 		return err;
-	snd_pcm_set_ops(pcm, SNDRV_PCM_STREAM_CAPTURE, &snd_card_tw686x_capture_ops);
-	pcm->private_data = card_tw686x;
-	pcm->info_flags = 0;
-	strcpy(pcm->name, "TW6869 PCM");
+	snd_pcm_set_ops(snd_pcm, SNDRV_PCM_STREAM_CAPTURE, &snd_card_tw686x_capture_ops);
+        // set private_data
+        snd_pcm_chip(snd_pcm) = dev;
+//	pcm->private_data = dev;
+	snd_pcm->info_flags = 0;
+//        dev->pcm = pcm;
+	strcpy(snd_pcm->name, "TW6869 PCM");
+
+        for (i = 0, ss = snd_pcm->streams[SNDRV_PCM_STREAM_CAPTURE].substream; ss; ss = ss->next, i++)
+                sprintf(ss->name, "Video input #%d Audio", i);
+
+        err = snd_pcm_lib_preallocate_pages_for_all(snd_pcm,
+                                        SNDRV_DMA_TYPE_CONTINUOUS,
+                                        snd_dma_continuous_data(GFP_KERNEL),
+                                        TW686X_MAX_AUDIO_BUFFER, TW686X_MAX_AUDIO_BUFFER);
+        printk(KERN_ERR "in pcm init: preallocated bytes-%d", TW686X_MAX_AUDIO_BUFFER);
+
+        if (err < 0)
+            return err;
+
+        dev->snd_pcm = snd_pcm;
 
 	return 0;
 }
 
+/*
 static void snd_tw686x_free(struct snd_card * card)
 {
     snd_card_tw686x_t *card_tw686x = (snd_card_tw686x_t*)card->private_data;
@@ -646,80 +506,62 @@ static void snd_tw686x_free(struct snd_card * card)
 
     daprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 }
+*/
 
-/*
- * ALSA initialization
- *
- *   Called by the init routine, once for each tw686x device present,
- *  it creates the basic structures and registers the ALSA devices
- *
- */
 
 int tw686x_alsa_create(struct tw686x_adev *dev)
 {
-
+        static struct snd_device_ops ops = { NULL };
 	struct snd_card *card = NULL;
-	snd_card_tw686x_t *card_tw686x;
-        struct snd_kcontrol_new kctl;
+//	snd_card_tw686x_t *card_tw686x;
+//        struct snd_kcontrol_new kctl;
 	int err;
+         printk(KERN_ERR "in alsa create");
 
-	daprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
+        atomic_set(&dev->snd_users, 0);
+        atomic_set(&dev->hw_set, 0);
 
+//	daprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
+
+/*
 	if(tw686x_audio_nr > (SNDRV_CARDS-2))
 		return -ENODEV;
+*/
 
-#if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
-	err = snd_card_create(-1, NULL, THIS_MODULE,
-			      sizeof(snd_card_tw686x_t), &card);
+	err = snd_card_create(-1, NULL, THIS_MODULE, 0, &card);
 	if (err < 0)
-		return err;
-#else
-	card = snd_card_new(-2, NULL, THIS_MODULE, sizeof(snd_card_tw686x_t));
-	if (card == NULL)
-		return -ENOMEM;
-#endif
+            return err;
+        dev->snd_card = card;
+        strcpy(card->driver, "TW6869");
+        strcpy(card->shortname, "TW6869");
+        sprintf(card->longname, "%s at 0x%p irq %d",
+                dev->chip->name, dev->chip->bmmio, dev->chip->pci->irq);
+
 
         /* Mixer controls */
-        strcpy(card->mixername, "TW6869");
-        kctl = tw6869_capture_volume;
-        kctl.count = 1;
+//        strcpy(card->mixername, "TW6869");
+//        kctl = tw6869_capture_volume;
+//        kctl.count = 1;
 //        kctl.count = dev->chip->aud_count;
-        err = snd_ctl_add(card, snd_ctl_new1(&kctl, dev));
-        if (err < 0)
-                return err;
+//        err = snd_ctl_add(card, snd_ctl_new1(&kctl, dev));
+//        if (err < 0)
+//                return err;
  
-	strcpy(card->driver, "TW6869");
 
 	/* Card "creation" */
-
-	card->private_free = snd_tw686x_free;
-	card_tw686x = (snd_card_tw686x_t *) card->private_data;
-
-	spin_lock_init(&card_tw686x->lock);
-
-	card_tw686x->dev = dev;
-	card_tw686x->card= card;
-	dev->card = card_tw686x;
+        
+        snd_card_set_dev(card, &dev->chip->pci->dev);
+        err = snd_device_new(card, SNDRV_DEV_LOWLEVEL, dev, &ops);
+        if (err < 0)
+            goto __nodev;
 
 	mutex_init(&dev->lock);
 
-	if ((err = snd_card_tw686x_pcm(card_tw686x, 0)) < 0)
+	if ((err = snd_card_tw686x_pcm_init(dev)) < 0)
 		goto __nodev;
 
-	snd_card_set_dev(card, &dev->chip->pci->dev);
-
-	/* End of "creation" */
-
-	strcpy(card->shortname, "TW6869");
-	sprintf(card->longname, "%s at 0x%p irq %d",
-		dev->chip->name, dev->chip->bmmio, dev->chip->pci->irq);
-
-	daprintk(1, dev, "alsa: %s registered as card %d\n",card->longname,dev->channel_id);
-
-	if ((err = snd_card_register(card)) == 0) {
-	    tw686x_audio_nr++;
-		return 0;
-	}
+	if ((err = snd_card_register(card)) == 0)
+	    return 0;
 
 __nodev:
 	snd_card_free(card);
@@ -728,12 +570,11 @@ __nodev:
 
 int tw686x_alsa_free(struct tw686x_adev *dev)
 {
-    if(dev->card) {
-        snd_card_free(dev->card->card);
-        dev->card = NULL;
-    }
-
-    tw686x_audio_nr--;
+        printk(KERN_ERR "in alsa free");
+        if(dev->snd_card) {
+            snd_card_free(dev->snd_card);
+            dev->snd_card = NULL;
+        }
 
 	return 1;
 }

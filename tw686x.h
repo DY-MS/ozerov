@@ -148,6 +148,10 @@ extern unsigned int tw686x_debug;
 
 #define IS_PAL( std )               ( (std) & V4L2_STD_PAL )
 
+#define TW686X_MAX_PERIOD_BYTES		4096
+#define AUDIO_PERIODS_MAX		4
+#define TW686X_MAX_AUDIO_BUFFER		(TW686X_MAX_PERIOD_BYTES * AUDIO_PERIODS_MAX)
+
 struct tw686x_fmt {
 	char  *name;
 	u32   fourcc;          /* v4l2 format id */
@@ -218,6 +222,8 @@ struct tw686x_i2c {
 /*
  * audio main chip structure
  */
+
+/*
 typedef struct snd_card_tw686x {
 	struct snd_card *card;
 //	struct pci_dev *pci;
@@ -227,6 +233,7 @@ typedef struct snd_card_tw686x {
 
 	spinlock_t lock;
 } snd_card_tw686x_t;
+*/
 
 struct tw686x_chip {
 	struct list_head           chiplist;
@@ -254,7 +261,8 @@ struct tw686x_chip {
 	int                        daemon_nr;
 	int                        daemon_tor;
 
-    struct tw686x_adev         *aud_dev[TW686X_AUDIO_COUNT];
+    struct tw686x_adev         *aud_dev;
+//[TW686X_AUDIO_COUNT];
 	int                        aud_count;
 
     //assist timer, for video decoder status checking
@@ -298,28 +306,33 @@ struct tw686x_vdev {
 /* dmasound dsp status */
 struct tw686x_adev {
     struct tw686x_chip*        chip;
-	int                        channel_id;
-    snd_card_tw686x_t *        card;
+    struct snd_card *snd_card;
+    struct snd_pcm *snd_pcm;
+//	int                        channel_id;
+//    snd_card_tw686x_t *        card;
 
 	struct mutex               lock;
 	spinlock_t*                slock;
-	int                        minor_dsp;
-	unsigned int               users_dsp;
+//	int                        minor_dsp;
+	atomic_t                   snd_users;
+        atomic_t                   hw_set;
 
 	/* dsp */
 	unsigned int               rate;
+        unsigned int               bits;
 	unsigned int               blocks;
 	unsigned int               blksize;
 	unsigned int               bufsize;
-	struct videobuf_dmabuf     dma;
-	unsigned int               read_offset;
-	struct snd_pcm_substream   *substream;
+//	struct videobuf_dmabuf     dma;
+//	unsigned int               read_offset;
+//	struct snd_pcm_substream   *substream;
 
-    unsigned int               dma_blk;
-    unsigned int               pb_flag;
-    unsigned int               period_idx;
+//    unsigned int               dma_blk;
+//    unsigned int               pb_flag[TW686X_AUDIO_COUNT];
+//    unsigned int               period_idx[TW686X_AUDIO_COUNT];
 };
 
+/*
 struct tw686x_aparam {
     int sample_rate;
     int sample_bits;
@@ -331,6 +344,7 @@ struct tw686x_adata {
     unsigned char data[4092];
     int len;
 };
+*/
 
 #if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 static inline struct tw686x_chip *to_tw686x(struct v4l2_device *v4l2_dev)
@@ -380,7 +394,7 @@ extern void tw686x_video_start(struct tw686x_vdev* dev);
 /* Audio */
 extern int  tw686x_alsa_create(struct tw686x_adev *dev);
 extern int  tw686x_alsa_free(struct tw686x_adev *dev);
-extern void tw686x_alsa_irq(struct tw686x_adev *dev, u32 dma_status, u32 pb_status);
+extern void tw686x_alsa_irq(struct tw686x_adev *dev, u32 dma_status, u32 pb_status, int ch);
 extern int  tw686x_alsa_resetdma(struct tw686x_chip *chip, u32 dma_cmd);
 
 /* tw686x-i2c.c                                                */
@@ -390,6 +404,7 @@ extern int  tw686x_i2c_unregister(struct tw686x_chip *chip);
 /* ----------------------------------------------------------- */
 /* tw686x-audio.c                                              */
 /* Audio */
+/* removed 
 extern int  tw686x_audio_create(struct tw686x_adev *dev);
 extern int  tw686x_audio_free(struct tw686x_adev *dev);
 extern void tw686x_audio_irq(struct tw686x_adev *dev, u32 dma_status, u32 pb_status);
@@ -397,6 +412,7 @@ extern int  tw686x_audio_param(struct tw686x_adev *dev, struct tw686x_aparam* ap
 extern int  tw686x_audio_data(struct tw686x_adev *dev, struct tw686x_adata* ap);
 extern int  tw686x_audio_resetdma(struct tw686x_chip *chip, u32 dma_cmd);
 extern int  tw686x_audio_trigger(struct tw686x_adev *dev, int cmd);
+*/
 
 /* ----------------------------------------------------------- */
 /* tv norms                                                    */

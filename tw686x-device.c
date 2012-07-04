@@ -1081,41 +1081,40 @@ bool tw686x_dev_get_gpiobits(struct tw686x_chip *chip, int gpio, int bits, u32* 
 
 int tw686x_dev_set_audio(struct tw686x_chip *chip, int samplerate, int bits, int channels, int blksize)
 {
-  u32 tmp1, tmp2, tmp3;
+        u32 tmp1, tmp2, tmp3;
 
-  tmp1 = tw_read(TW6864_R_AUDIO_CTRL1);
+        tmp1 = tw_read(TW6864_R_AUDIO_CTRL1);
 
-  tmp1 &= 0x0000001F;
-  tmp1 |= (125000000/samplerate) << 5;
-  tmp1 |= blksize << 19;
+        tmp1 &= 0x0000001F;
+        tmp1 |= (125000000/samplerate) << 5;
+        tmp1 |= blksize << 19;
 
-  tw_write(TW6864_R_AUDIO_CTRL1,  tmp1);
+        tw_write(TW6864_R_AUDIO_CTRL1,  tmp1);
 //  printk(KERN_ERR "audio_ctl1=%X\n", tmp1);
 
-  tmp2 = ((125000000 / samplerate) << 16) +
-         ((125000000 % samplerate) << 16)/samplerate;
+         tmp2 = ((125000000 / samplerate) << 16) + ((125000000 % samplerate) << 16)/samplerate;
 //  printk(KERN_ERR "audio_ctl2=%d\n", samplerate);
 
-  tw_write(TW6864_R_AUDIO_CTRL2,  tmp2);
+         tw_write(TW6864_R_AUDIO_CTRL2,  tmp2);
 
-  tmp3 = tw_read(TW6864_R_AUDIO_CTRL3);
-  tmp3 &= ~BIT(8);
-  tmp3 |= (bits==8) ? BIT(8) : 0;
-  tw_write(TW6864_R_AUDIO_CTRL3, tmp3);
+         tmp3 = tw_read(TW6864_R_AUDIO_CTRL3);
+         tmp3 &= ~BIT(8);
+         tmp3 |= (bits==8) ? BIT(8) : 0;
+         tw_write(TW6864_R_AUDIO_CTRL3, tmp3);
 //  printk(KERN_ERR "audio_ctl3=%X\n", tmp3);
 
-  return 0;
+         return 0;
 }
 
-int tw686x_dev_set_adma_buffer(struct tw686x_adev *dev, u32 buf_addr, int pb)
+int tw686x_dev_set_adma_buffer(struct tw686x_adev *dev, u32 buf_addr, int pb, int ch)
 {
     struct tw686x_chip *chip = dev->chip;
 
     if(pb == 0) {
-        tw_write(TW6864_R_CH8to15_CONFIG_REG_P(dev->channel_id), buf_addr);
+        tw_write(TW6864_R_CH8to15_CONFIG_REG_P(ch), buf_addr);
     }
     else {
-        tw_write(TW6864_R_CH8to15_CONFIG_REG_B(dev->channel_id), buf_addr);
+        tw_write(TW6864_R_CH8to15_CONFIG_REG_B(ch), buf_addr);
     }
 //    printk(KERN_ERR "in set_adma_buffer: buf_addr - %x; pb - %d");
 
@@ -1125,36 +1124,32 @@ int tw686x_dev_set_adma_buffer(struct tw686x_adev *dev, u32 buf_addr, int pb)
 }
 
 //----------------------------------------------
-// 运行或者停止audio DMA program
+// run audio DMA program
 //----------------------------------------------
-void tw686x_dev_run_audio(struct tw686x_adev *dev, bool b_run)
+void tw686x_dev_run_audio(struct tw686x_adev *dev, bool b_run, unsigned int ch)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int  ch   = dev->channel_id+TW686X_AUDIO_BEGIN;
+        struct tw686x_chip *chip = dev->chip;
 	u32  tmp  = tw_read(TW6864_R_DMA_CMD);
 	u32  tmp1 = tw_read(TW6864_R_DMA_CHANNEL_ENABLE);
 
-	daprintk(DPRT_LEVEL0, dev, "%s(%d %d)\n", __func__, ch, b_run);
+        ch   += TW686X_AUDIO_BEGIN;
+//	daprintk(DPRT_LEVEL0, dev, "%s(%d %d)\n", __func__, ch, b_run);
 //        printk(KERN_ERR "in run audio");
 
-	if(b_run) {
-        tmp |= (1<<31);
-        tmp |= (1<<ch);
-        tmp1|= (1<<ch);
+        if (b_run) {
+            tmp |= (1<<31);
+            tmp |= (1<<ch);
+            tmp1 |= (1<<ch);
+        } else {
+            if (!(tmp&(1<<ch)) && !(tmp1&(1<<ch)))
+                return;
+            tmp &= ~(1<<ch);
+            tmp1&= ~(1<<ch);
+            if (tmp1 == 0)
+                tmp = 0;
 	}
-	else {
-		if(!(tmp&(1<<ch)) && !(tmp1&(1<<ch))) {
-			return;
-		}
-		tmp &= ~(1<<ch);
-		tmp1&= ~(1<<ch);
-		if( tmp1 == 0 ) {
-		    tmp = 0;
-		}
-	}
-
-	tw_write(TW6864_R_DMA_CHANNEL_ENABLE, tmp1);
-	tw_write(TW6864_R_DMA_CMD, tmp);
+        tw_write(TW6864_R_DMA_CHANNEL_ENABLE, tmp1);
+        tw_write(TW6864_R_DMA_CMD, tmp);
 }
 
 //----------------------------------------------
@@ -1176,7 +1171,7 @@ void tw686x_dev_set_pbdesc(struct tw686x_vdev *dev)
 	tw_write(page_table_b[dev->channel_id], (u32)dev->dma_desc[TW686X_DMA_DESC_B].dma);
 }
 
-
+/*
 static unsigned int tw6869_get_channel_addr(u8 ch)
 {
         unsigned int addr;
@@ -1212,24 +1207,24 @@ static unsigned int tw6869_get_channel_addr(u8 ch)
         return addr;
 }
 
-u8 tw6869_get_audio_gain(struct tw686x_adev *dev)
+u8 tw6869_get_audio_gain(struct tw686x_adev *dev, int ch)
 {
         struct tw686x_chip *chip = dev->chip;
         u8 val;
         unsigned int addr;
-        addr = tw6869_get_channel_addr(dev->channel_id);
-        val = tw_read(tw6869_get_channel_addr(dev->channel_id));
+        addr = tw6869_get_channel_addr(ch);
+        val = tw_read(tw6869_get_channel_addr(ch));
         return val;
 }
 
-void tw6869_set_audio_gain(struct tw686x_adev *dev, u8 val)
+void tw6869_set_audio_gain(struct tw686x_adev *dev, u8 val, int ch)
 {
         struct tw686x_chip *chip = dev->chip;
 //        u8 old_val;
 //        u8 new_val;
         unsigned int addr;
 
-        addr = tw6869_get_channel_addr(dev->channel_id);
+        addr = tw6869_get_channel_addr(ch);
 //        old_val = tw_read(addr);
 //        new_val = old_val << 2;
         printk(KERN_ERR "before setting val=%d", tw_read(addr));
@@ -1237,3 +1232,4 @@ void tw6869_set_audio_gain(struct tw686x_adev *dev, u8 val)
         tw_write(addr, 0x7f & val);
         printk(KERN_ERR "after setting val=%d", tw_read(addr));
 }
+*/

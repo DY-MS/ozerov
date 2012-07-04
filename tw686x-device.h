@@ -50,8 +50,8 @@ bool tw686x_dev_enable_gpiooutput(struct tw686x_chip *chip, bool enable, int gpi
 bool tw686x_dev_set_gpiobits(struct tw686x_chip *chip, int gpio, int bits, u32* value);
 bool tw686x_dev_get_gpiobits(struct tw686x_chip *chip, int gpio, int bits, u32* pValue);
 int  tw686x_dev_set_audio(struct tw686x_chip *chip, int samplerate, int bits, int channels, int blksize);
-int  tw686x_dev_set_adma_buffer(struct tw686x_adev *dev, u32 buf_addr, int pb);
-void tw686x_dev_run_audio(struct tw686x_adev *dev, bool b_run);
+int  tw686x_dev_set_adma_buffer(struct tw686x_adev *dev, u32 buf_addr, int pb, int ch);
+void tw686x_dev_run_audio(struct tw686x_adev *dev, bool b_run, unsigned int ch);
 
 // audio mixer
 u8 tw6869_get_audio_gain(struct tw686x_adev *dev);
