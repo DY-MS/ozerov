@@ -342,11 +342,9 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
                 //dvprintk(0, vdev, "irq %x %x\n", dma_status, dma_error);
             }
         }
-//        printk(KERN_ERR "dma_status - %d; dma_error - %d; dma_cmd - %d; pb_status - %d", dma_status, dma_error, dma_cmd, pb_status);
         for( i=0; i<chip->aud_count; i++ ) {
             adev = chip->aud_dev;
             if( dma_status & TW6864_R_DMA_INT_STATUS_DMA(i+TW686X_AUDIO_BEGIN) ) {
-//                printk(KERN_ERR "in audio irq, channel = %d", i);
                 tw686x_alsa_irq(adev, dma_status, pb_status, i);
             }
         }

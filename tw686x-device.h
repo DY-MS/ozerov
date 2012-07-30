@@ -54,8 +54,8 @@ int  tw686x_dev_set_adma_buffer(struct tw686x_adev *dev, u32 buf_addr, int pb, i
 void tw686x_dev_run_audio(struct tw686x_adev *dev, bool b_run, unsigned int ch);
 
 // audio mixer
-u8 tw6869_get_audio_gain(struct tw686x_adev *dev);
-void tw6869_set_audio_gain(struct tw686x_adev *dev, u8 val);
+u8 tw6869_get_audio_gain(struct tw686x_adev *dev, u8 ch);
+void tw6869_set_audio_gain(struct tw686x_adev *dev, u8 ch, u8 val);
 
 
 #endif // TW686X_DEVICE_H_INCLUDED

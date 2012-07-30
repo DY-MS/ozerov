@@ -303,12 +303,14 @@ void tw686x_dev_set_size(struct tw686x_vdev *dev, int width, int height)
 	tmp = (tmp1 - tmp2)*(1<<16)/width;
 	tmp = (tmp2 & 0x1F) | ((tmp1 & 0x3FF) << 5) | (tmp <<15);
 	tmp |= TW686X_REMOVE_BLACKSTRIPE;
+        printk(KERN_ERR "TW6864_R_SHSCALER_REG tmp=%X", tmp);
 	tw_write(TW6864_R_SHSCALER_REG(ch), tmp);
 
 	tmp = (u32)TW686X_VIDEO_SIZE(width,height);
 	tmp1 = tmp2 = tmp;
 	tw_write(TW6864_R_VIDEO_SIZE_REGA, tmp);
 	tw_write(TW6864_R_VIDEO_SIZE_REG(ch), tmp); //for Rev.B or later only
+        printk(KERN_ERR "TW6864_R_VIDEO_SIZE_REG tmp=%X", tmp);
 
 	//H/V Scale
 	tmp1 &= 0x7FF;
@@ -316,6 +318,8 @@ void tw686x_dev_set_size(struct tw686x_vdev *dev, int width, int height)
 	tmp1 = (maxWidth*256)/tmp1;  //H
 	tmp2 = ((isPal?288:240)*256)/tmp2;
 	tmp = tmp1 & 0xFF;
+
+        printk(KERN_ERR "setting size in dev, width = %d, height = %d", width, height);
 
 	if(ch < 4) {
 		tw_write(TW6864_R_CHANNEL(TW6864_R_HSCALE_LO_0,ch),  tmp);
@@ -1134,7 +1138,6 @@ void tw686x_dev_run_audio(struct tw686x_adev *dev, bool b_run, unsigned int ch)
 
         ch   += TW686X_AUDIO_BEGIN;
 //	daprintk(DPRT_LEVEL0, dev, "%s(%d %d)\n", __func__, ch, b_run);
-//        printk(KERN_ERR "in run audio");
 
         if (b_run) {
             tmp |= (1<<31);
@@ -1171,7 +1174,6 @@ void tw686x_dev_set_pbdesc(struct tw686x_vdev *dev)
 	tw_write(page_table_b[dev->channel_id], (u32)dev->dma_desc[TW686X_DMA_DESC_B].dma);
 }
 
-/*
 static unsigned int tw6869_get_channel_addr(u8 ch)
 {
         unsigned int addr;
@@ -1207,29 +1209,25 @@ static unsigned int tw6869_get_channel_addr(u8 ch)
         return addr;
 }
 
-u8 tw6869_get_audio_gain(struct tw686x_adev *dev, int ch)
+u8 tw6869_get_audio_gain(struct tw686x_adev *dev, u8 ch)
 {
         struct tw686x_chip *chip = dev->chip;
-        u8 val;
+        u8 val, i;
         unsigned int addr;
+
         addr = tw6869_get_channel_addr(ch);
         val = tw_read(tw6869_get_channel_addr(ch));
-        return val;
+        for (i=0; val; i++)
+            val = val >> 1;
+        return i;
 }
 
-void tw6869_set_audio_gain(struct tw686x_adev *dev, u8 val, int ch)
+void tw6869_set_audio_gain(struct tw686x_adev *dev, u8 ch, u8 val)
 {
         struct tw686x_chip *chip = dev->chip;
-//        u8 old_val;
-//        u8 new_val;
         unsigned int addr;
 
         addr = tw6869_get_channel_addr(ch);
-//        old_val = tw_read(addr);
-//        new_val = old_val << 2;
-        printk(KERN_ERR "before setting val=%d", tw_read(addr));
-        printk(KERN_ERR "trying to set val=%d", 0x7f & val);
+        val = (1 << val) - 1;
         tw_write(addr, 0x7f & val);
-        printk(KERN_ERR "after setting val=%d", tw_read(addr));
 }
-*/
