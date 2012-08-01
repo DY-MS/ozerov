@@ -158,7 +158,7 @@ extern unsigned int tw686x_debug;
 #define AUDIO_PERIODS_MAX		4
 #define TW686X_AUDIO_BITS		16
 #define TW686X_MAX_AUDIO_BUFFER		(TW686X_MAX_PERIOD_BYTES * AUDIO_PERIODS_MAX)
-#define TW686X_AUDIO_RATES		{8000, 16000, 24000, 48000}
+#define TW686X_AUDIO_RATES		{8000, 16000, 32000, 48000}
 
 struct tw686x_fmt {
 	char  *name;

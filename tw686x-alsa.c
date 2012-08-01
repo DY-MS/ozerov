@@ -411,10 +411,10 @@ int tw686x_alsa_create(struct tw686x_adev *dev, unsigned int tw686x_audio_rate)
 //	mutex_init(&dev->lock);
 	spin_lock_init(&dev->lock);
 
-	err = 0;
+	err = 1;
 	for (i=0; i<ARRAY_SIZE(tw686x_audio_rates); i++)
-		if (tw686x_audio_rate == i) {
-			err = 1;
+		if (tw686x_audio_rate == tw686x_audio_rates[i]) {
+			err = 0;
 			break;
 		};
 	if (err)
