@@ -50,6 +50,10 @@ unsigned int tw686x_audio = 1;
 module_param(tw686x_audio, int, 0644);
 MODULE_PARM_DESC(tw686x_audio, "tw686x audio enable");
 
+unsigned int tw686x_audio_rate = TW686X_DEFAULT_AUDIO_RATE;
+module_param(tw686x_audio_rate, int, 0644);
+MODULE_PARM_DESC(tw686x_audio_rate, "tw686x audio rate");
+
 unsigned int tw686x_restart_timer = 1;
 module_param(tw686x_restart_timer, int, 0644);
 MODULE_PARM_DESC(tw686x_restart_timer, "tw686x dma restart timer enable");
@@ -163,13 +167,16 @@ static void tw686x_assist_timeout(unsigned long data)
             }
         }
 // see later
+        /*
         for(i=0; i<chip->aud_count; i++) {
             if(chip->dma_restart & (1<<(TW686X_AUDIO_BEGIN+i))) {
                 adev = chip->aud_dev;
 //                adev->pb_flag = 0;
+                printk(KERN_ERR "in assist timeout");
                 tw686x_dev_run_audio(adev, true, i);
             }
         }
+        */
         chip->dma_restart = 0;
         spin_unlock_irqrestore(&chip->slock, flags);
     }
@@ -258,10 +265,10 @@ static int tw686x_setup(struct tw686x_chip *chip)
 
             adev->chip = chip;
 //            adev->channel_id = i;
-            adev->slock = &chip->slock;
+///////////            adev->slock = &chip->slock;
             chip->aud_dev = adev;
 
-            if (tw686x_alsa_create(adev) < 0) {
+            if (tw686x_alsa_create(adev, tw686x_audio_rate) < 0) {
                 printk(KERN_ERR "%s: %s() Failed to create "
                     "audio adapter \n", chip->name, __func__);
                 kfree( adev );

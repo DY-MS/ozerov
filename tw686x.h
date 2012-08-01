@@ -133,11 +133,11 @@ extern unsigned int tw686x_debug;
 #define TW686X_AUDIO_COUNT          8
 #define TW686X_AUDIO_BEGIN          8
 #define TW686X_BUFFER_COUNT         9
-#define TW686X_DEFAULT_STANDARD     V4L2_STD_PAL
-//#define TW686X_DEFAULT_WIDTH        704
-//#define TW686X_DEFAULT_HEIGHT       480
-#define TW686X_DEFAULT_WIDTH        352
-#define TW686X_DEFAULT_HEIGHT       288
+#define TW686X_DEFAULT_STANDARD     V4L2_STD_NTSC
+#define TW686X_DEFAULT_WIDTH        704
+#define TW686X_DEFAULT_HEIGHT       576
+//#define TW686X_DEFAULT_WIDTH        352
+//#define TW686X_DEFAULT_HEIGHT       288
 #define TW686X_REMOVE_BLACKSTRIPE   0 //(1 << 31)
 #define TW686X_VIDEO_SIZE(w,h)		((w) | ((h)<<16) | (1<<31))
 #define TW686X_VIDEO_SIZE_F2(w,h)	((w) | ((h)<<16))	//Field2 size,  Available only for Rev.B or later
@@ -150,9 +150,15 @@ extern unsigned int tw686x_debug;
 
 #define IS_PAL( std )               ( (std) & V4L2_STD_PAL )
 
+
+
+#define TW686X_DEFAULT_AUDIO_RATE	16000
 #define TW686X_MAX_PERIOD_BYTES		4096
+#define TW686X_BLKSIZE			1024
 #define AUDIO_PERIODS_MAX		4
+#define TW686X_AUDIO_BITS		16
 #define TW686X_MAX_AUDIO_BUFFER		(TW686X_MAX_PERIOD_BYTES * AUDIO_PERIODS_MAX)
+#define TW686X_AUDIO_RATES		{8000, 16000, 24000, 48000}
 
 struct tw686x_fmt {
 	char  *name;
@@ -313,11 +319,11 @@ struct tw686x_adev {
 //	int                        channel_id;
 //    snd_card_tw686x_t *        card;
 
-	struct mutex               lock;
-	spinlock_t*                slock;
+//	struct mutex               lock;
+	spinlock_t                 lock;
 //	int                        minor_dsp;
-	atomic_t                   snd_users;
-        atomic_t                   hw_set;
+//	atomic_t                   snd_users;
+//        atomic_t                   hw_set;
 
 	/* dsp */
 	unsigned int               rate;
@@ -394,7 +400,7 @@ extern void tw686x_video_start(struct tw686x_vdev* dev);
 /* ----------------------------------------------------------- */
 /* tw686x-alsa.c                                              */
 /* Audio */
-extern int  tw686x_alsa_create(struct tw686x_adev *dev);
+extern int  tw686x_alsa_create(struct tw686x_adev *dev, unsigned int tw686x_audio_rate);
 extern int  tw686x_alsa_free(struct tw686x_adev *dev);
 extern void tw686x_alsa_irq(struct tw686x_adev *dev, u32 dma_status, u32 pb_status, int ch);
 extern int  tw686x_alsa_resetdma(struct tw686x_chip *chip, u32 dma_cmd);

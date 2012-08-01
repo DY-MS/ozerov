@@ -1152,6 +1152,7 @@ void tw686x_dev_run_audio(struct tw686x_adev *dev, bool b_run, unsigned int ch)
                 tmp = 0;
 	}
         tw_write(TW6864_R_DMA_CHANNEL_ENABLE, tmp1);
+        printk(KERN_ERR "channel %d: run audio, action %d, tmp %X, tmp1 %X", ch-8, b_run, tmp, tmp1);
         tw_write(TW6864_R_DMA_CMD, tmp);
 }
 

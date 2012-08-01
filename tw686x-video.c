@@ -512,7 +512,7 @@ static int buffer_setup(struct videobuf_queue *vq, unsigned int *count,
 	if (!*count || (*count > TW686X_BUFFER_COUNT)) {
 		*count = TW686X_BUFFER_COUNT;
 	}
-        printk(KERN_ERR "in buffer setup");
+//        printk(KERN_ERR "in buffer setup");
 
 	return 0;
 }
@@ -568,7 +568,7 @@ static int buffer_prepare(struct videobuf_queue *q, struct videobuf_buffer *vb,
 
 	buf->vb.state = VIDEOBUF_PREPARED;
 	buf->activate = buffer_activate;
-        printk(KERN_ERR "in buffer prepare");
+//        printk(KERN_ERR "in buffer prepare");
 
 	return 0;
 
@@ -603,7 +603,7 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
         buf->vb.state = VIDEOBUF_QUEUED;
     }
 	dev->pb_next++;
-    printk(KERN_ERR "in buffer queue");
+//    printk(KERN_ERR "in buffer queue");
 }
 
 static struct videobuf_queue_ops tw686x_video_qops = {
@@ -711,7 +711,7 @@ static ssize_t video_read(struct file *file, char __user *data,
 
     if (res_locked(dev,RESOURCE_VIDEO))
         return -EBUSY;
-    printk(KERN_ERR "in video read");
+//    printk(KERN_ERR "in video read");
 
     return videobuf_read_one(&fh->vidq, data, count, ppos,
                  file->f_flags & O_NONBLOCK);
@@ -749,7 +749,7 @@ static unsigned int video_poll(struct file *file,
 
 done:
 	mutex_unlock(&fh->vidq.vb_lock);
-        printk(KERN_ERR "in video read");
+//        printk(KERN_ERR "in video poll");
 	dvprintk(DPRT_LEVEL0, dev, "%s() return %d\n", __func__, rc);
 	return rc;
 }
@@ -791,7 +791,7 @@ static int video_mmap(struct file *file, struct vm_area_struct *vma)
 	struct tw686x_vdev *dev= fh->dev;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-        printk(KERN_ERR "in video mmap");
+//        printk(KERN_ERR "in video mmap");
 
     return videobuf_mmap_mapper(&fh->vidq, vma);
 }
@@ -975,7 +975,7 @@ static int vidiocgmbuf(struct file *file, void *priv,
 	struct tw686x_fh *fh   = priv;
 	struct tw686x_vdev *dev= fh->dev;
 
-        printk(KERN_ERR "in video cgmbuf");
+//        printk(KERN_ERR "in video cgmbuf");
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
 	return 0;
@@ -1000,7 +1000,7 @@ static int vidioc_querybuf(struct file *file, void *priv,
 	struct tw686x_vdev *dev= fh->dev;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-        printk(KERN_ERR "in query buf");
+//        printk(KERN_ERR "in query buf");
 
 	return videobuf_querybuf(&fh->vidq, p);
 }
@@ -1012,7 +1012,7 @@ static int vidioc_qbuf(struct file *file, void *priv,
 	struct tw686x_vdev *dev= fh->dev;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-        printk(KERN_ERR "in qbuf");
+//        printk(KERN_ERR "in qbuf");
 
 	return videobuf_qbuf(&fh->vidq, p);
 }
@@ -1056,7 +1056,7 @@ static int vidioc_streamon(struct file *file, void *priv,
 
     tw686x_dev_set_dma( dev, fh->width, fh->height, (fh->width*fh->fmt->depth)>>3 );
     tw686x_dev_set_framerate( dev, dev->framerate, fh->vidq.field );
-    printk(KERN_ERR "in streamon widht - %d, height - %d", fh->width, fh->height);
+//    printk(KERN_ERR "in streamon widht - %d, height - %d", fh->width, fh->height);
 
     return videobuf_streamon(&fh->vidq);
 }
@@ -1545,7 +1545,7 @@ int tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_status)
 			dev->pb_curr = 0;
 		}
 	}
-        printk(KERN_ERR "in video irq");
+//        printk(KERN_ERR "in video irq");
 
 	return 0;
 }
