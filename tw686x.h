@@ -135,7 +135,7 @@ extern unsigned int tw686x_debug;
 #define TW686X_BUFFER_COUNT         9
 #define TW686X_DEFAULT_STANDARD     V4L2_STD_NTSC
 #define TW686X_DEFAULT_WIDTH        704
-#define TW686X_DEFAULT_HEIGHT       576
+#define TW686X_DEFAULT_HEIGHT       480
 //#define TW686X_DEFAULT_WIDTH        352
 //#define TW686X_DEFAULT_HEIGHT       288
 #define TW686X_REMOVE_BLACKSTRIPE   0 //(1 << 31)
@@ -231,18 +231,6 @@ struct tw686x_i2c {
  * audio main chip structure
  */
 
-/*
-typedef struct snd_card_tw686x {
-	struct snd_card *card;
-//	struct pci_dev *pci;
-	struct tw686x_adev *dev;
-
-	u16 mute_was_on;
-
-	spinlock_t lock;
-} snd_card_tw686x_t;
-*/
-
 struct tw686x_chip {
 	struct list_head           chiplist;
 	spinlock_t                 slock;
@@ -270,7 +258,6 @@ struct tw686x_chip {
 	int                        daemon_tor;
 
     struct tw686x_adev         *aud_dev;
-//[TW686X_AUDIO_COUNT];
 	int                        aud_count;
 
     //assist timer, for video decoder status checking
@@ -283,7 +270,7 @@ struct tw686x_vdev {
 
 	struct list_head           devlist;
 	struct mutex               lock;
-	spinlock_t*                slock;
+	spinlock_t                *slock;
 	struct v4l2_subdev 	       *sd_tw286x;
 
 	/* various device info */
@@ -316,14 +303,9 @@ struct tw686x_adev {
     struct tw686x_chip*        chip;
     struct snd_card *snd_card;
     struct snd_pcm *snd_pcm;
-//	int                        channel_id;
-//    snd_card_tw686x_t *        card;
 
 //	struct mutex               lock;
-	spinlock_t                 lock;
-//	int                        minor_dsp;
-//	atomic_t                   snd_users;
-//        atomic_t                   hw_set;
+	spinlock_t                 *slock;
 
 	/* dsp */
 	unsigned int               rate;

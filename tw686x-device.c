@@ -27,109 +27,130 @@
 #include "tw686x-reg.h"
 #include "tw686x-device.h"
 
-int  tw686x_dev_init( struct tw686x_chip *chip )
+int  tw686x_dev_init(struct tw686x_chip *chip)
 {
 	u32 tmp;
-	int   i = 0;
+	int i = 0;
 	u32 page_table_p[TW6864_MAX_NUM_SG_DMA] = {
-		TW6869_R_DMA_PAGE_TABLE0, TW6869_R_DMA_PAGE_TABLE2, TW6869_R_DMA_PAGE_TABLE4, TW6869_R_DMA_PAGE_TABLE6,
-		TW6869_R_DMA_PAGE_TABLE8, TW6869_R_DMA_PAGE_TABLEA, TW6869_R_DMA_PAGE_TABLEC, TW6869_R_DMA_PAGE_TABLEE
+		TW6869_R_DMA_PAGE_TABLE0, TW6869_R_DMA_PAGE_TABLE2,
+		TW6869_R_DMA_PAGE_TABLE4, TW6869_R_DMA_PAGE_TABLE6,
+		TW6869_R_DMA_PAGE_TABLE8, TW6869_R_DMA_PAGE_TABLEA,
+		TW6869_R_DMA_PAGE_TABLEC, TW6869_R_DMA_PAGE_TABLEE
 	};
 	u32 page_table_b[TW6864_MAX_NUM_SG_DMA] = {
-		TW6869_R_DMA_PAGE_TABLE1, TW6869_R_DMA_PAGE_TABLE3, TW6869_R_DMA_PAGE_TABLE5, TW6869_R_DMA_PAGE_TABLE7,
-		TW6869_R_DMA_PAGE_TABLE9, TW6869_R_DMA_PAGE_TABLEB, TW6869_R_DMA_PAGE_TABLED, TW6869_R_DMA_PAGE_TABLEF
+		TW6869_R_DMA_PAGE_TABLE1, TW6869_R_DMA_PAGE_TABLE3,
+		TW6869_R_DMA_PAGE_TABLE5, TW6869_R_DMA_PAGE_TABLE7,
+		TW6869_R_DMA_PAGE_TABLE9, TW6869_R_DMA_PAGE_TABLEB,
+		TW6869_R_DMA_PAGE_TABLED, TW6869_R_DMA_PAGE_TABLEF
 	};
 
 	dprintk(DPRT_LEVEL0, chip, "%s()\n", __func__);
 
-	if( pci_read_config_dword( chip->pci, 0x04, &tmp) == 0) {
+        // configuration registers
+	if (pci_read_config_dword(chip->pci, 0x04, &tmp) == 0) {
 		tmp |= 7;
-		pci_write_config_dword( chip->pci, 0x04, tmp);
-	}
-
-	if( pci_read_config_dword( chip->pci, 0x78, &tmp) == 0) {
-		tmp = (0x8<<5) | (tmp & 0xFFFFFE1F);		//8=128B, 9=256B, A=512B, B=1024B
-		pci_write_config_dword( chip->pci, 0x78, tmp);
-	}
-
-	//Software Reset
-	tw_write(TW6864_R_SYS_SOFT_RST, 0x01);
-	tw_write(TW6864_R_SYS_SOFT_RST, 0x0F);
-
-	for(i=0;i<TW6864_MAX_NUM_SG_DMA;i++) {
-        //S&G, Common Buffer DMA memory setup
-        tw_write(page_table_p[i], 0x00000000);
-        tw_write(page_table_b[i], 0x00000000);
-	}
-
-	for(tmp=0; tmp<TW6864_MAX_NUM_DATA_DMA; tmp++) {
-		tw_write(TW6864_R_CH8to15_CONFIG_REG_P(tmp),0);
-		tw_write(TW6864_R_CH8to15_CONFIG_REG_B(tmp),0);
-	}
-
-	if( pci_read_config_dword(chip->pci, 0x04, &tmp) == 0) {
-        dprintk(DPRT_LEVEL0,  chip, "enable INTx\n");
-		tmp &= 0xFFFFFBFF;							// Enable INTx
 		pci_write_config_dword(chip->pci, 0x04, tmp);
 	}
 
-	if( pci_read_config_dword(chip->pci, 0x50, &tmp) == 0) {	//CFG_MSI_CAP = 0x50
-		tmp &= 0xFFFEFFFF;							//Disable MSI
-		pci_write_config_dword( chip->pci, 0x50, tmp );
+        // PCIE capabilities
+	if (pci_read_config_dword(chip->pci, 0x78, &tmp) == 0) {
+		tmp = (0x8<<5) | (tmp & 0xFFFFFE1F);		//8=128B, 9=256B, A=512B, B=1024B
+		pci_write_config_dword(chip->pci, 0x78, tmp);
 	}
 
-	if( pci_read_config_dword(chip->pci, 0xAC, &tmp) == 0) {	//CFG_MSIX_CAP = 0xAC
-		tmp &= 0x7FFFFFFF;							//Disable MSI-X
+	//Software Reset
+//	tw_write(TW6864_R_SYS_SOFT_RST, 0x01);
+	tw_write(TW6864_R_SYS_SOFT_RST, 0x0F);
+
+	for (i=0; i<TW6864_MAX_NUM_SG_DMA; i++) {
+		//S&G, Common Buffer DMA memory setup
+		tw_write(page_table_p[i], 0x00000000);
+		tw_write(page_table_b[i], 0x00000000);
+	}
+
+	for (tmp=0; tmp<TW6864_MAX_NUM_DATA_DMA; tmp++) {
+		tw_write(TW6864_R_CH8to15_CONFIG_REG_P(tmp), 0);
+		tw_write(TW6864_R_CH8to15_CONFIG_REG_B(tmp), 0);
+	}
+
+	// Enable INTx
+	if (pci_read_config_dword(chip->pci, 0x04, &tmp) == 0) {
+		dprintk(DPRT_LEVEL0,  chip, "enable INTx\n");
+		tmp &= 0xFFFFFBFF;
+		pci_write_config_dword(chip->pci, 0x04, tmp);
+	}
+
+	// CFG_MSI_CAP = 0x50
+	if (pci_read_config_dword(chip->pci, 0x50, &tmp) == 0) {
+		// Disable MSI
+		tmp &= 0xFFFEFFFF;
+		pci_write_config_dword(chip->pci, 0x50, tmp);
+	}
+
+	// CFG_MSIX_CAP = 0xAC
+	if (pci_read_config_dword(chip->pci, 0xAC, &tmp) == 0) {
+		// Disable MSI-X
+		tmp &= 0x7FFFFFFF;
 		pci_write_config_dword(chip->pci, 0xAC, tmp);
 	}
 
-	tw_write(TW6864_R_AVSRST,0x3F);             //Reset Internal video decoders
-	tw_write(TW6864_R_DMA_CMD, 0);			     //Reset all DMA channels
-	tw_write(TW6864_R_DMA_CHANNEL_ENABLE, 0);	 //Disable all DMA channels
-	tw_write(TW6864_R_DMA_INT_REF,  0x4c4b6/2);//0x4c4b6);	 //Set INT interval for 2.0ms   CPU占用率100%时，这个值设大了可能会造成DMA timeout
+	// Reset Internal video decoders
+	tw_write(TW6864_R_AVSRST, 0x1F);
+//	tw_write(TW6864_R_AVSRST, 0x3F);
 
+	// Reset all DMA channels
+	tw_write(TW6864_R_DMA_CMD, 0);
+	// Disable all DMA channels
+	tw_write(TW6864_R_DMA_CHANNEL_ENABLE, 0);
+	// Set INT interval for 2.0ms
+	// CPU占用率100%时，这个值设大了可能会造成DMA timeout
+	tw_write(TW6864_R_DMA_INT_REF, 0x4c4b6/2);//0x4c4b6);
+
+	// enable vsync reset dma_operator fifo, INTx, MSI disabled,
+	// little endian, bad/vsync protection on
 	tmp = 0x00FF0004; //(TW6864_MAXSWITCH>1) ? 0x00000004 : 0x00FF0004;
-	tw_write(TW6864_R_DMA_CONFIG,  tmp);	    //enable vsync reset dma_operator fifo,INTx, MSI disabled,
-												//little endian, bad/vsync protection on
+	tw_write(TW6864_R_DMA_CONFIG, tmp);
 
 	tw_write(TW6864_R_DMA_CHANNEL_TIMEOUT,  0x3FFFFFFF);//0x14FF0FF0);//0x140c8b08);
 
-	tmp  = 0x15DC;								//512*(2*125)/(27*720/858)
-	tw_write(TW6864_R_PHASE_REF_CONFIG,  tmp);
+	tmp = 0x15DC;	//512*(2*125)/(27*720/858)
+	tw_write(TW6864_R_PHASE_REF_CONFIG, tmp);
 
-	tmp = 1;
+	// default - 1?
+	tmp = 0;
 	tmp |= TW6864_R_VIDEO_CTRL1_STANDARDALL;	//pal, 4 D1 TDM format, 108MHz
-	tw_write(TW6864_R_VIDEO_CTRL1,  tmp);
+	tw_write(TW6864_R_VIDEO_CTRL1, tmp);
 
-    //set gpio mode
+	// set gpio mode
 	tmp = tw_read(TW6869_R_PIN_CFG_CTRL);
-	tmp&= ~0x03;
-	tmp|= 0x02;
-	tw_write(TW6869_R_PIN_CFG_CTRL,tmp);
+	tmp &= ~0x03;
+	tmp |= 0x02;
+	tw_write(TW6869_R_PIN_CFG_CTRL, tmp);
 
 	tmp = 0x40a0;
-	tw_write(TW6864_R_CSR_REG,tmp);
+	tw_write(TW6864_R_CSR_REG, tmp);
 
-	tmp = TW6864_R_VIDEO_CTRL2_GENRSTALL | (TW6864_VIDEO_GEN_PATTERNS <<8) | TW6864_R_VIDEO_CTRL2_GENALL;
-	tw_write(TW6864_R_VIDEO_CTRL2,  tmp);
+	tmp = TW6864_R_VIDEO_CTRL2_GENRSTALL | (TW6864_VIDEO_GEN_PATTERNS << 8)
+					     | TW6864_R_VIDEO_CTRL2_GENALL;
+	tw_write(TW6864_R_VIDEO_CTRL2, tmp);
 
 	tmp = (TW6864_AUDIO_DMA_LENGTH << 19) |
-		  (TW6864_AUDIO_SAMP_RATE_INT(TW6864_AUDIO_SAMPLE_RATE)<<5) |
+		  (TW6864_AUDIO_SAMP_RATE_INT(TW6864_AUDIO_SAMPLE_RATE) << 5) |
 		  (TW6864_AUDIO_GEN_PATTERN << 4) |
-		  (TW6864_AUDIO_GEN_MIX_SEL <<1 ) |
+		  (TW6864_AUDIO_GEN_MIX_SEL << 1) |
 		   TW6864_AUDIO_GEN;
-	tw_write(TW6864_R_AUDIO_CTRL1,  tmp);
+	tw_write(TW6864_R_AUDIO_CTRL1, tmp);
 
 	tmp = (u32)TW6864_AUDIO_SAMP_RATE_EXT(TW6864_AUDIO_SAMPLE_RATE);
-	tw_write(TW6864_R_AUDIO_CTRL2,  tmp);
+	tw_write(TW6864_R_AUDIO_CTRL2, tmp);
 
 	tmp = 0x40;
-	if(TW6864_AUDIO_SAMPLE_BIT == 8) {
+	if (TW6864_AUDIO_SAMPLE_BIT == 8)
 		tmp |= BIT(8);
-	}
 	tw_write(TW6864_R_AUDIO_CTRL3, tmp);
 
-	//Show Blue background if no signal
+	// Show Blue background if no signal
+	// Noisy color feature
 	tw_write(TW6864_R_MISC_CTRLII1, 0xE7);
 
 	tmp = 0x40;
@@ -142,25 +163,32 @@ int  tw686x_dev_init( struct tw686x_chip *chip )
 	tw_write(TW6869_R_AUDIO_GAIN_6, tmp);
 	tw_write(TW6869_R_AUDIO_GAIN_7, tmp);
 
-	tw_write(TW6864_R_VERTICAL_CTRL,0x00); //0x26 will cause ch0 and ch1 have dma_error.
-	tw_write(TW6864_R_LOOP_CTRL,    0xa5);
-	tw_write(TW6864_R_GPIO_REG,	    0xFFFF0000);
- 	tw_write(TW6864_R_HFLT1,		0x00);//0xBB);		//NOTE: 这个会影响CIF的清晰度，针对CIF和4CIF需分别设置
- 	tw_write(TW6864_R_HFLT2,		0x00);//0xBB);
+	// 0x26 will cause ch0 and ch1 have dma_error.
+	tw_write(TW6864_R_VERTICAL_CTRL, 0x00);
+	tw_write(TW6864_R_LOOP_CTRL, 0xA5);
+	tw_write(TW6864_R_GPIO_REG, 0xFFFF0000);
 
-    return 0;
+	// auto selection pre filter control
+ 	tw_write(TW6864_R_HFLT1, 0x00);//0xBB);
+ 	tw_write(TW6864_R_HFLT2, 0x00);//0xBB);
+
+	return 0;
 }
 
-void tw686x_dev_uninit( struct tw686x_chip *chip )
+void tw686x_dev_uninit(struct tw686x_chip *chip)
 {
-	int   i = 0;
+	int i = 0;
 	u32 page_table_p[TW6864_MAX_NUM_SG_DMA] = {
-		TW6869_R_DMA_PAGE_TABLE0, TW6869_R_DMA_PAGE_TABLE2, TW6869_R_DMA_PAGE_TABLE4, TW6869_R_DMA_PAGE_TABLE6,
-		TW6869_R_DMA_PAGE_TABLE8, TW6869_R_DMA_PAGE_TABLEA, TW6869_R_DMA_PAGE_TABLEC, TW6869_R_DMA_PAGE_TABLEE
+		TW6869_R_DMA_PAGE_TABLE0, TW6869_R_DMA_PAGE_TABLE2,
+		TW6869_R_DMA_PAGE_TABLE4, TW6869_R_DMA_PAGE_TABLE6,
+		TW6869_R_DMA_PAGE_TABLE8, TW6869_R_DMA_PAGE_TABLEA,
+		TW6869_R_DMA_PAGE_TABLEC, TW6869_R_DMA_PAGE_TABLEE
 	};
 	u32 page_table_b[TW6864_MAX_NUM_SG_DMA] = {
-		TW6869_R_DMA_PAGE_TABLE1, TW6869_R_DMA_PAGE_TABLE3, TW6869_R_DMA_PAGE_TABLE5, TW6869_R_DMA_PAGE_TABLE7,
-		TW6869_R_DMA_PAGE_TABLE9, TW6869_R_DMA_PAGE_TABLEB, TW6869_R_DMA_PAGE_TABLED, TW6869_R_DMA_PAGE_TABLEF
+		TW6869_R_DMA_PAGE_TABLE1, TW6869_R_DMA_PAGE_TABLE3,
+	 	TW6869_R_DMA_PAGE_TABLE5, TW6869_R_DMA_PAGE_TABLE7,
+		TW6869_R_DMA_PAGE_TABLE9, TW6869_R_DMA_PAGE_TABLEB,
+		TW6869_R_DMA_PAGE_TABLED, TW6869_R_DMA_PAGE_TABLEF
 	};
 
 	dprintk(DPRT_LEVEL0, chip, "%s()\n", __func__);
@@ -168,18 +196,18 @@ void tw686x_dev_uninit( struct tw686x_chip *chip )
 	tw_write(TW6864_R_DMA_CMD, 0);			     //Reset all DMA channels
 	tw_write(TW6864_R_DMA_CHANNEL_ENABLE, 0);	 //Disable all DMA channels
 
-	for(i=0; i<TW6864_MAX_NUM_SG_DMA; i++) {
+	for (i=0; i<TW6864_MAX_NUM_SG_DMA; i++) {
 		tw_write(TW6864_R_VC_CTRL_REG(i), 0x00000000);
 		tw_write(page_table_p[i], 0x00000000);
 		tw_write(page_table_b[i], 0x00000000);
 	}
 }
 
-void tw686x_dev_setdma( struct tw686x_chip *chip, u32 dma_cmd)
+void tw686x_dev_setdma(struct tw686x_chip *chip, u32 dma_cmd)
 {
 	u32  dma_en = dma_cmd;
 
-	if(dma_cmd != 0) {
+	if (dma_cmd != 0) {
 		dma_en |= (1<<31);
 	}
 

@@ -126,8 +126,8 @@ static int snd_card_tw686x_capture_trigger(struct snd_pcm_substream * substream,
 	struct tw686x_adev *dev = pcm->dev;
 	int err = 0;
 
-	printk(KERN_ERR "channel %d: in trigger before lock >>>>>>>>>>>>>>>>>>>>>>>>>>", substream->number);
-	spin_lock(&dev->lock);
+//	printk(KERN_ERR "channel %d: in trigger before lock >>>>>>>>>>>>>>>>>>>>>>>>>>", substream->number);
+	spin_lock(dev->slock);
 	switch (cmd) {
 	case SNDRV_PCM_TRIGGER_START:
 		/* start dma */
@@ -142,7 +142,7 @@ static int snd_card_tw686x_capture_trigger(struct snd_pcm_substream * substream,
 	default:
 		err = -EINVAL;
 	}
-	spin_unlock(&dev->lock);
+	spin_unlock(dev->slock);
 	printk(KERN_ERR "channel %d: in trigger after lock <<<<<<<<<<<<<<<<<<<<<<<<<<<<", substream->number);
 
 	return err;
@@ -408,8 +408,7 @@ int tw686x_alsa_create(struct tw686x_adev *dev, unsigned int tw686x_audio_rate)
 	if (err < 0)
 		goto __nodev;
 
-//	mutex_init(&dev->lock);
-	spin_lock_init(&dev->lock);
+//	spin_lock_init(&dev->slock);
 
 	err = 1;
 	for (i=0; i<ARRAY_SIZE(tw686x_audio_rates); i++)
