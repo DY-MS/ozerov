@@ -296,6 +296,16 @@ struct tw686x_vdev {
 	int                        channel_id;
 	int                        field;
 	int                        framerate;
+
+	/* video params */
+        struct tw686x_fmt         *fmt;
+        int                        width;
+        int                        height;
+        int                        bytesperline;
+        int                        ctl_bright;
+        int                        ctl_contrast;
+        int                        ctl_hue;
+        int                        ctl_saturation;
 };
 
 /* dmasound dsp status */

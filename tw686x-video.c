@@ -201,7 +201,7 @@ void tw686x_video_start(struct tw686x_vdev* dev)
 		buf = list_entry(item, struct tw686x_buf, active);
 		b_active = IS_TW686X_DMA_MODE_BLOCK ?
 		           (dev->pb_next < dev->buf_needs) : 
-			   (dev->pb_next<=buf->sg_ofo);
+			   (dev->pb_next <= buf->sg_ofo);
 		if (b_active)
 			buf->activate( dev, buf, dev->pb_curr, true );
 		dev->pb_next++;
@@ -514,7 +514,7 @@ static int buffer_setup(struct videobuf_queue *vq, unsigned int *count,
 static int buffer_prepare(struct videobuf_queue *q, struct videobuf_buffer *vb,
 	       enum v4l2_field field)
 {
-	struct tw686x_fh  *fh  = q->priv_data;
+	struct tw686x_fh *fh  = q->priv_data;
 	struct tw686x_vdev *dev = fh->dev;
 	struct tw686x_buf *buf= container_of(vb, struct tw686x_buf, vb);
 	int rc;
@@ -575,31 +575,30 @@ static int buffer_prepare(struct videobuf_queue *q, struct videobuf_buffer *vb,
 
 static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 {
-	struct tw686x_buf      *buf = container_of(vb, struct tw686x_buf, vb);
-	struct tw686x_fh       *fh  = vq->priv_data;
-	struct tw686x_vdev      *dev= fh->dev;
-	struct tw686x_dmaqueue *q   = &dev->video_q;
-	bool   b_active = false;
+	struct tw686x_buf *buf = container_of(vb, struct tw686x_buf, vb);
+	struct tw686x_fh *fh = vq->priv_data;
+	struct tw686x_vdev *dev= fh->dev;
+	struct tw686x_dmaqueue *q = &dev->video_q;
+	bool b_active = false;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, vb->i);
 
 //	assert_spin_locked(dev->slock);
 
-    b_active = IS_TW686X_DMA_MODE_BLOCK ?
-               (dev->pb_next < dev->buf_needs) : (dev->pb_next<=buf->sg_ofo) ;
-    if( b_active ) {
-        buf->activate( dev, buf, dev->pb_curr, false );
-        if( !dev->dma_started ) {
-            tw686x_dev_run( dev, true );
-            dev->dma_started = true;
-        }
-    }
-    else {
-        list_add_tail(&buf->vb.queue, &q->queued);
-        buf->vb.state = VIDEOBUF_QUEUED;
-    }
+	b_active = IS_TW686X_DMA_MODE_BLOCK ?
+		(dev->pb_next < dev->buf_needs) : (dev->pb_next <= buf->sg_ofo);
+	if (b_active) {
+		buf->activate(dev, buf, dev->pb_curr, false);
+		if (!dev->dma_started) {
+			tw686x_dev_run( dev, true );
+			dev->dma_started = true;
+		}
+	} else {
+		list_add_tail(&buf->vb.queue, &q->queued);
+		buf->vb.state = VIDEOBUF_QUEUED;
+	}
 	dev->pb_next++;
-    printk(KERN_ERR "in buffer queue");
+	printk(KERN_ERR "in buffer queue");
 }
 
 static struct videobuf_queue_ops tw686x_video_qops = {
@@ -644,14 +643,14 @@ static int video_open(struct file *file)
 	file->private_data = fh;
 	fh->dev = dev;
 	fh->type = type;
-	fh->width = TW686X_DEFAULT_WIDTH;
-	fh->height = TW686X_DEFAULT_HEIGHT;
-	fh->fmt = format_by_fourcc(V4L2_PIX_FMT_YUYV);
+	fh->width = dev->width;
+	fh->height = dev->height;
+	fh->fmt = dev->fmt;
 	fh->bytesperline = fh->width*2;
-	fh->ctl_bright = 0x00;
-	fh->ctl_contrast = 0x64;
-	fh->ctl_hue = 0x00;
-	fh->ctl_saturation = 0x80;
+	fh->ctl_bright = dev->ctl_bright;
+	fh->ctl_contrast = dev->ctl_contrast;
+	fh->ctl_hue = dev->ctl_hue;
+	fh->ctl_saturation = dev->ctl_saturation;
 	//v4l2_prio_open(&dev->prio,&fh->prio);
 
 #if(LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,32))
@@ -877,8 +876,8 @@ static int vidioc_try_fmt_vid_cap(struct file *file, void *priv,
 static int vidioc_s_fmt_vid_cap(struct file *file, void *priv,
 				struct v4l2_format *f)
 {
-	struct tw686x_fh *fh   = priv;
-	struct tw686x_vdev *dev= fh->dev;
+	struct tw686x_fh *fh = priv;
+	struct tw686x_vdev *dev = fh->dev;
 	int err;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
@@ -892,6 +891,10 @@ static int vidioc_s_fmt_vid_cap(struct file *file, void *priv,
 	fh->height = f->fmt.pix.height;
 	fh->bytesperline = f->fmt.pix.bytesperline;
 	fh->vidq.field = f->fmt.pix.field;
+	dev->fmt = fh->fmt;
+	dev->width = fh->width;
+	dev->height = fh->height;
+	dev->bytesperline = fh->bytesperline;
 	dev->field = fh->vidq.field;
 	if (IS_TW686X_DMA_MODE_BLOCK)
 		dev->buf_needs = (V4L2_FIELD_HAS_BOTH(dev->field) ? 2 : 4);
@@ -955,10 +958,9 @@ static int vidioc_enum_fmt_vid_cap(struct file *file, void  *priv,
 static int vidiocgmbuf(struct file *file, void *priv,
 		       struct video_mbuf *mbuf)
 {
-	struct tw686x_fh *fh   = priv;
-	struct tw686x_vdev *dev= fh->dev;
+	struct tw686x_fh *fh = priv;
+	struct tw686x_vdev *dev = fh->dev;
 
-        printk(KERN_ERR "in video cgmbuf");
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
 	return 0;
@@ -968,8 +970,8 @@ static int vidiocgmbuf(struct file *file, void *priv,
 static int vidioc_reqbufs(struct file *file, void *priv,
 			  struct v4l2_requestbuffers *p)
 {
-	struct tw686x_fh *fh   = priv;
-	struct tw686x_vdev *dev= fh->dev;
+	struct tw686x_fh *fh = priv;
+	struct tw686x_vdev *dev = fh->dev;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
@@ -979,11 +981,10 @@ static int vidioc_reqbufs(struct file *file, void *priv,
 static int vidioc_querybuf(struct file *file, void *priv,
 			   struct v4l2_buffer *p)
 {
-	struct tw686x_fh *fh   = priv;
-	struct tw686x_vdev *dev= fh->dev;
+	struct tw686x_fh *fh = priv;
+	struct tw686x_vdev *dev = fh->dev;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-	printk(KERN_ERR "in query buf");
 
 	return videobuf_querybuf(&fh->vidq, p);
 }
@@ -991,11 +992,10 @@ static int vidioc_querybuf(struct file *file, void *priv,
 static int vidioc_qbuf(struct file *file, void *priv,
 		       struct v4l2_buffer *p)
 {
-	struct tw686x_fh *fh   = priv;
-	struct tw686x_vdev *dev= fh->dev;
+	struct tw686x_fh *fh = priv;
+	struct tw686x_vdev *dev = fh->dev;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-        printk(KERN_ERR "in qbuf");
 
 	return videobuf_qbuf(&fh->vidq, p);
 }
@@ -1253,18 +1253,22 @@ static int vidioc_s_ctrl(struct file *file, void *priv,
 	switch (c->id) {
 	case V4L2_CID_BRIGHTNESS:
 		fh->ctl_bright = c->value;
+		dev->ctl_bright = fh->ctl_bright;
 		tw686x_dev_set_bright(dev, fh->ctl_bright);
 		break;
 	case V4L2_CID_HUE:
 		fh->ctl_hue = c->value;
+		dev->ctl_hue = fh->ctl_hue;
 		tw686x_dev_set_hue(dev, fh->ctl_hue);
 		break;
 	case V4L2_CID_CONTRAST:
 		fh->ctl_contrast = c->value;
+		dev->ctl_contrast = fh->ctl_contrast;
 		tw686x_dev_set_contrast(dev, fh->ctl_contrast);
 		break;
 	case V4L2_CID_SATURATION:
 		fh->ctl_saturation = c->value;
+		dev->ctl_saturation = fh->ctl_saturation;
 		tw686x_dev_set_saturation(dev, fh->ctl_saturation);
 		break;
 	default:
@@ -1388,18 +1392,9 @@ static int vidioc_tw686x(struct file *file, void *priv,
 		*(long*)arg = tw686x_dev_get_signal( dev );
 		ret = 0;
 		break;
-#if(CaptureFLV)
-	case TW686X_S_AUDIO:
-		ret = tw686x_audio_param(dev->chip->aud_dev[dev->channel_id], (struct tw686x_aparam*)arg);
-        break;
-	case TW686X_G_AUDIO:
-		ret = tw686x_audio_data(dev->chip->aud_dev[dev->channel_id], (struct tw686x_adata*)arg);
-        break;
-#endif
 	default:
 		break;
 	}
-	printk(KERN_ERR "in videocccc");
 
 	return ret;
 }
@@ -1607,8 +1602,17 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 	dev->tm_restart.data = (unsigned long)dev;
 	init_timer(&dev->tm_restart);
 
+	// set default video params
 	dev->tvnorm = TW686X_DEFAULT_STANDARD;
 	dev->field = V4L2_FIELD_TOP;
+	dev->width = TW686X_DEFAULT_WIDTH;
+	dev->height = TW686X_DEFAULT_HEIGHT;
+	dev->fmt = format_by_fourcc(V4L2_PIX_FMT_YUYV);
+	dev->bytesperline = dev->width*2;
+	dev->ctl_bright = 0x00;
+	dev->ctl_contrast = 0x64;
+	dev->ctl_hue = 0x00;
+	dev->ctl_saturation = 0x80;
 
 	/* create v4l devices */
 	vfd = video_device_alloc();
