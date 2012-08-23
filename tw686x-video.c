@@ -191,9 +191,11 @@ void tw686x_video_start(struct tw686x_vdev* dev)
 	bool b_active = false;
 
  	//dvprintk(1, dev, "%s()\n", __func__);
+	printk(KERN_ERR "in video_start");
+
 
 	if (!res_locked(dev, RESOURCE_VIDEO)) {
-		mod_timer(&q->timeout, jiffies+BUFFER_TIMEOUT);  //主要目的是在没有中断产生时，停止采集后释放所有buffer，否则可能streamoff死等
+//		mod_timer(&q->timeout, jiffies+BUFFER_TIMEOUT);  //主要目的是在没有中断产生时，停止采集后释放所有buffer，否则可能streamoff死等
 		return;
 	}
 
@@ -225,7 +227,6 @@ void tw686x_video_start(struct tw686x_vdev* dev)
 		tw686x_dev_run(dev, true);
 		dev->dma_started = true;
 	}
-	printk(KERN_ERR "in video_start");
 }
 
 static void tw686x_video_restart_timeout(unsigned long data)
@@ -311,6 +312,7 @@ static bool tw686x_buffer_wakeup(struct tw686x_vdev *dev,
 	struct tw686x_buf *buf;
 	bool ret = false;
 
+	printk(KERN_ERR "in buffer wakeup");
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, state);
 
 //	assert_spin_locked(dev->slock);
@@ -349,7 +351,7 @@ static bool tw686x_buffer_wakeup(struct tw686x_vdev *dev,
 		dvprintk(DPRT_LEVEL0, dev, "wake up buffer %d, %d\n", buf->vb.i, buf->vb.state);
 	}
 	if (list_empty(&q->active))
-		del_timer(&q->timeout);
+//		del_timer(&q->timeout);
 
 	return ret;
 }
@@ -425,7 +427,7 @@ static void tw686x_buffer_timeout(unsigned long data)
             dev->pb_next = 0;
             dev->pb_curr = 0;
         }
-        mod_timer(&q->timeout, jiffies+(BUFFER_TIMEOUT/20));
+//        mod_timer(&q->timeout, jiffies+(BUFFER_TIMEOUT/20));
     }
     dev->vstatus = pb_status;
 }
@@ -455,7 +457,8 @@ static int buffer_activate(struct tw686x_vdev *dev, struct tw686x_buf *buf,
 		tw686x_dev_set_dmadesc(dev, dma_pb, buf);
 	}
 	dev->pb_curr = (dev->pb_curr + 1) % dev->buf_needs;
-	mod_timer(&q->timeout, jiffies+BUFFER_TIMEOUT);
+	printk(KERN_ERR "in buffer activate: pb_cur = %d", dev->pb_curr);
+//	mod_timer(&q->timeout, jiffies+BUFFER_TIMEOUT);
 
 	return 0;
 }
@@ -514,7 +517,7 @@ static int buffer_setup(struct videobuf_queue *vq, unsigned int *count,
 static int buffer_prepare(struct videobuf_queue *q, struct videobuf_buffer *vb,
 	       enum v4l2_field field)
 {
-	struct tw686x_fh *fh  = q->priv_data;
+	struct tw686x_fh *fh = q->priv_data;
 	struct tw686x_vdev *dev = fh->dev;
 	struct tw686x_buf *buf= container_of(vb, struct tw686x_buf, vb);
 	int rc;
@@ -582,6 +585,7 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 	bool b_active = false;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, vb->i);
+	printk(KERN_ERR "in buffer queue; pb_next = %d, buf_needs = %d", dev->pb_next, dev->buf_needs);
 
 //	assert_spin_locked(dev->slock);
 
@@ -589,8 +593,9 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 		(dev->pb_next < dev->buf_needs) : (dev->pb_next <= buf->sg_ofo);
 	if (b_active) {
 		buf->activate(dev, buf, dev->pb_curr, false);
+		printk(KERN_ERR "dma_started - %d", dev->dma_started);
 		if (!dev->dma_started) {
-			tw686x_dev_run( dev, true );
+			tw686x_dev_run(dev, true);
 			dev->dma_started = true;
 		}
 	} else {
@@ -598,7 +603,6 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 		buf->vb.state = VIDEOBUF_QUEUED;
 	}
 	dev->pb_next++;
-	printk(KERN_ERR "in buffer queue");
 }
 
 static struct videobuf_queue_ops tw686x_video_qops = {
@@ -714,6 +718,8 @@ static unsigned int video_poll(struct file *file,
 	unsigned int rc = POLLERR;
 	struct tw686x_vdev *dev= fh->dev;
 
+	printk(KERN_ERR "in video poll");
+
 	mutex_lock(&fh->vidq.vb_lock);
 
 	if (res_check(fh, RESOURCE_VIDEO)) {
@@ -738,7 +744,6 @@ static unsigned int video_poll(struct file *file,
 
 done:
 	mutex_unlock(&fh->vidq.vb_lock);
-        printk(KERN_ERR "in video poll");
 	dvprintk(DPRT_LEVEL0, dev, "%s() return %d\n", __func__, rc);
 	return rc;
 }
@@ -780,7 +785,6 @@ static int video_mmap(struct file *file, struct vm_area_struct *vma)
 	struct tw686x_vdev *dev= fh->dev;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-        printk(KERN_ERR "in video mmap");
 
 	return videobuf_mmap_mapper(&fh->vidq, vma);
 }
@@ -802,7 +806,7 @@ static int vidioc_g_fmt_vid_cap(struct file *file, void *priv,
 	f->fmt.pix.pixelformat = fh->fmt->fourcc;
 	f->fmt.pix.bytesperline = (f->fmt.pix.width * fh->fmt->depth) >> 3;
 	f->fmt.pix.sizeimage = f->fmt.pix.height * f->fmt.pix.bytesperline;
-	printk(KERN_ERR "In get fmt vid cap: width=%d, height=%d, fourcc=%X, size=%d", fh->width, fh->height, fh->fmt->fourcc, f->fmt.pix.sizeimage);
+//	printk(KERN_ERR "In get fmt vid cap: width=%d, height=%d, fourcc=%X, size=%d", fh->width, fh->height, fh->fmt->fourcc, f->fmt.pix.sizeimage);
 
 	return 0;
 }
@@ -868,7 +872,7 @@ static int vidioc_try_fmt_vid_cap(struct file *file, void *priv,
 #endif
 	f->fmt.pix.bytesperline = (f->fmt.pix.width * fmt->depth) >> 3;
 	f->fmt.pix.sizeimage = f->fmt.pix.height * f->fmt.pix.bytesperline;
-	printk(KERN_ERR "in vidioc_try_fmt_vid_cap, width - %d, height - %d", fh->height, fh->width);
+//	printk(KERN_ERR "in vidioc_try_fmt_vid_cap, width - %d, height - %d", fh->height, fh->width);
 
 	return 0;
 }
@@ -912,7 +916,7 @@ static int vidioc_s_fmt_vid_cap(struct file *file, void *priv,
 	call_all(dev->chip, video, s_fmt, f);
 #endif
 #endif
-	printk(KERN_ERR "setting format video, width - %d, height - %d", fh->width, fh->height);
+//	printk(KERN_ERR "setting format video, width - %d, height - %d", fh->width, fh->height);
 
 	return 0;
 }
@@ -1032,7 +1036,7 @@ static int vidioc_streamon(struct file *file, void *priv,
 	dev->chip->daemon_nr = 0;
 	dev->chip->daemon_tor= 0;
 	do_gettimeofday(&dev->chip->daemon_tv);
-	if(dev->framerate == 0)
+	if (dev->framerate == 0)
 		dev->framerate = TW686X_MAX_FRAMERATE(dev->tvnorm);
 
 	tw686x_dev_set_dma(dev, fh->width, fh->height,
@@ -1067,8 +1071,6 @@ static int vidioc_g_std(struct file *file, void *priv, v4l2_std_id *tvnorms)
 	struct tw686x_vdev *dev = fh->dev;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-        printk(KERN_ERR "in get std");
-
 	*tvnorms = dev->tvnorm;
 
 	return 0;
@@ -1084,7 +1086,6 @@ static int vidioc_s_std(struct file *file, void *priv, v4l2_std_id* id)
 	tw686x_set_tvnorm(dev, *id);
 	if (dev->framerate == 0)
 		dev->framerate = TW686X_MAX_FRAMERATE(*id);
-	printk(KERN_ERR "in set std");
 
 	return 0;
 }
@@ -1126,7 +1127,7 @@ static int vidioc_enum_input(struct file *file, void *priv,
 		if ((vstatus & BIT(1)) != 0)
 			i->status |= V4L2_IN_ST_NO_COLOR;
 	}
-	printk(KERN_ERR "video %d, in vidioc_enum_input", dev->channel_id);
+//	printk(KERN_ERR "video %d, in vidioc_enum_input", dev->channel_id);
 
 	return 0;
 }
@@ -1139,7 +1140,6 @@ static int vidioc_g_input(struct file *file, void *priv, unsigned int *i)
 	*i = dev->input;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s() returns %d\n", __func__, *i);
-	printk(KERN_ERR "in get input");
 
 	return 0;
 }
@@ -1166,7 +1166,7 @@ static int vidioc_s_input(struct file *file, void *priv, unsigned int i)
 	dev->input = i;
 	tw686x_dev_set_mux(dev, i);
 	mutex_unlock(&dev->lock);
-	printk(KERN_ERR "in set input, input=%d", i);
+//	printk(KERN_ERR "in set input, input=%d", i);
 
 	return 0;
 }
@@ -1184,7 +1184,7 @@ static int vidioc_queryctrl(struct file *file, void *priv,
 		return -EINVAL;
 	ctrl = ctrl_by_id(c->id);
 	*c = (NULL != ctrl) ? *ctrl : no_ctrl;
-	printk(KERN_ERR "in query ctl, width - %d, height - %d", fh->width, fh->height);
+//	printk(KERN_ERR "in query ctl, width - %d, height - %d", fh->width, fh->height);
 
 	return 0;
 }
@@ -1217,7 +1217,7 @@ static int vidioc_g_ctrl(struct file *file, void *priv,
 	}
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(id=%x) return %d\n", __func__, c->id, c->value);
-	printk(KERN_ERR "in g ctrl");
+//	printk(KERN_ERR "in g ctrl");
 
 	return 0;
 }
@@ -1275,7 +1275,7 @@ static int vidioc_s_ctrl(struct file *file, void *priv,
         break;
 	}
 	mutex_unlock(&dev->lock);
-	printk(KERN_ERR "in s ctrl");
+//	printk(KERN_ERR "in s ctrl");
 
 	return 0;
 }
@@ -1349,7 +1349,7 @@ static int vidioc_s_register(struct file *file, void *priv,
 #else
 	tw_write( reg->reg, reg->val );
 #endif
-	printk(KERN_ERR "in s register");
+//	printk(KERN_ERR "in s register");
 
 	return 0;
 }
@@ -1511,7 +1511,7 @@ int tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_status)
 int tw686x_video_status(struct tw686x_vdev *dev)
 {
 	dev->vstatus = tw686x_dev_get_decoderstatus(dev);
-	printk(KERN_ERR "in video status");
+//	printk(KERN_ERR "in video status");
 
 	return 0;
 }
@@ -1595,9 +1595,9 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 	/* init video dma queues */
 	INIT_LIST_HEAD(&dev->video_q.active);
 	INIT_LIST_HEAD(&dev->video_q.queued);
-	dev->video_q.timeout.function = tw686x_buffer_timeout;
-	dev->video_q.timeout.data = (unsigned long)dev;
-	init_timer(&dev->video_q.timeout);
+//	dev->video_q.timeout.function = tw686x_buffer_timeout;
+//	dev->video_q.timeout.data = (unsigned long)dev;
+//	init_timer(&dev->video_q.timeout);
 	dev->tm_restart.function = tw686x_video_restart_timeout;
 	dev->tm_restart.data = (unsigned long)dev;
 	init_timer(&dev->tm_restart);

@@ -426,7 +426,7 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 //        err = pci_enable_msi(pci_dev);
 //        printk(KERN_ERR "get irq  status - %d", err);
 	err = request_irq(pci_dev->irq, tw686x_irq,
-			  IRQF_SHARED | IRQF_TRIGGER_HIGH, chip->name, chip);
+			  IRQF_SHARED, chip->name, chip);
 	if (err < 0) {
 		printk(KERN_ERR "%s: can't get IRQ %d\n",
 		       chip->name, pci_dev->irq);

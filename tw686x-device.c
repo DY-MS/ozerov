@@ -329,14 +329,12 @@ void tw686x_dev_set_size(struct tw686x_vdev *dev, int width, int height)
 	tmp = (tmp1 - tmp2)*(1<<16)/width;
 	tmp = (tmp2 & 0x1F) | ((tmp1 & 0x3FF) << 5) | (tmp <<15);
 	tmp |= TW686X_REMOVE_BLACKSTRIPE;
-        printk(KERN_ERR "TW6864_R_SHSCALER_REG tmp=%X", tmp);
 	tw_write(TW6864_R_SHSCALER_REG(ch), tmp);
 
 	tmp = (u32)TW686X_VIDEO_SIZE(width,height);
 	tmp1 = tmp2 = tmp;
 	tw_write(TW6864_R_VIDEO_SIZE_REGA, tmp);
 	tw_write(TW6864_R_VIDEO_SIZE_REG(ch), tmp); //for Rev.B or later only
-        printk(KERN_ERR "TW6864_R_VIDEO_SIZE_REG tmp=%X", tmp);
 
 	//H/V Scale
 	tmp1 &= 0x7FF;
@@ -345,7 +343,7 @@ void tw686x_dev_set_size(struct tw686x_vdev *dev, int width, int height)
 	tmp2 = ((isPal?288:240)*256)/tmp2;
 	tmp = tmp1 & 0xFF;
 
-        printk(KERN_ERR "setting size in dev, width = %d, height = %d", width, height);
+//        printk(KERN_ERR "setting size in dev, width = %d, height = %d", width, height);
 
 	if (ch < 4) {
 		tw_write(TW6864_R_CHANNEL(TW6864_R_HSCALE_LO_0,ch),  tmp);
@@ -860,6 +858,7 @@ void tw686x_dev_set_dma(struct tw686x_vdev *dev, int width, int height,
 	int idx_end = (ch+1) * TW686X_DMA_DESC_UNIT - 1;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d) is4CIF=%d\n", __func__, ch, is4CIF);
+	printk(KERN_ERR "IN SET DMA");
 
 	/*
 	 * 0 -- scatter gather, 2 -- frame block mode, 3 -- field block mode
@@ -932,9 +931,10 @@ int tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf,
 	dma_addr_t dma_addr = buf ? videobuf_to_dma_contig_isl(&buf->vb) : 0;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(n_buf=%d, buf=%d 0x%08x)\n", __func__, nbuf, buf->vb.i, (u32)dma_addr);
+	printk(KERN_ERR "IN DMABUF");
 
 	if (V4L2_FIELD_HAS_BOTH(dev->field)) {
-		switch(nbuf) {
+		switch (nbuf) {
 		case 0:
 			tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_0, ch),
 				 (u32)dma_addr);
@@ -945,7 +945,7 @@ int tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf,
 			break;
 		}
 	} else {
-		switch(nbuf) {
+		switch (nbuf) {
 		case 0:
 			tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_0, ch),
 				 (u32)dma_addr);
@@ -986,18 +986,20 @@ int tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf,
 
 #define DMA_STATUS_HOST_READY			1
 
-int tw686x_dev_set_dmadesc(struct tw686x_vdev *dev, int nbuf, struct tw686x_buf *buf)
+int tw686x_dev_set_dmadesc(struct tw686x_vdev *dev, int nbuf,
+			   struct tw686x_buf *buf)
 {
 	int fld_start = false;
 	int i, j, bytes_to;
 	int offset=0, n_desc=1;
 	struct videobuf_dmabuf *dma = videobuf_to_dma(&buf->vb);
-	struct tw686x_dmadesc  *desc;
+	struct tw686x_dmadesc *desc;
 	u32  phy_addr = 0;
 	int fld_num = V4L2_FIELD_HAS_BOTH(buf->vb.field) + 1;
 	int fld_cnt = 0;
 
-    n_desc += (dev->pb_next==0);
+	n_desc += (dev->pb_next==0);
+	printk(KERN_ERR "IN DMA_DESC");
 
  	dvprintk(DPRT_LEVEL0, dev, "%s(%d %d), %d %p %p %p, %x\n", __func__, nbuf, buf->vb.i,
              n_desc, TW686X_DMA_DESC(dev, P), TW686X_DMA_DESC(dev, B), buf->sg, buf->sg_offset);
