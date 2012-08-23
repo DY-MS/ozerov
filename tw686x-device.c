@@ -205,7 +205,7 @@ void tw686x_dev_uninit(struct tw686x_chip *chip)
 
 void tw686x_dev_setdma(struct tw686x_chip *chip, u32 dma_cmd)
 {
-	u32  dma_en = dma_cmd;
+	u32 dma_en = dma_cmd;
 
 	if (dma_cmd != 0) {
 		dma_en |= (1<<31);
@@ -217,8 +217,8 @@ void tw686x_dev_setdma(struct tw686x_chip *chip, u32 dma_cmd)
 
 int tw686x_dev_set_mux(struct tw686x_vdev *dev, unsigned int input)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
 	u32 uConfig = tw_read(TW6864_R_CH0to7_CONFIG_REG(ch));
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, (int)input);
@@ -230,41 +230,39 @@ int tw686x_dev_set_mux(struct tw686x_vdev *dev, unsigned int input)
 	return 0;
 }
 
-void tw686x_dev_set_standard(struct tw686x_vdev *dev, v4l2_std_id value, bool b_auto)
+void tw686x_dev_set_standard(struct tw686x_vdev *dev, v4l2_std_id value,
+			     bool b_auto)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
 	u32 tmp = tw_read(TW6864_R_VIDEO_CTRL1);
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
 	tmp &= ~TW6864_R_VIDEO_CTRL1_STANDARD(ch);
-	if(IS_PAL(value)) {
+	if (IS_PAL(value)) {
 		tmp |= TW6864_R_VIDEO_CTRL1_STANDARD(ch);		//pal, 4 D1 TDM format, 108MHz
 	}
 
-	tw_write(TW6864_R_VIDEO_CTRL1,  tmp);
+	tw_write(TW6864_R_VIDEO_CTRL1, tmp);
 
-	if(ch < 4) {
-		if(b_auto) {
+	if (ch < 4) {
+		if (b_auto) {
 			tmp = 0x07;
-		}
-		else {
+		} else {
 			tmp = tw_read(TW6864_R_CHANNEL(TW6864_R_STANDARD_0, ch));
-			tmp&= 0xF8;
-			tmp|= IS_PAL(value) ? 1 : 0;
+			tmp &= 0xF8;
+			tmp |= IS_PAL(value) ? 1 : 0;
 		}
 		tw_write(TW6864_R_CHANNEL(TW6864_R_STANDARD_0, ch), tmp);
-	}
-	else {
+	} else {
 		ch -= 4;
-		if(b_auto) {
+		if (b_auto) {
 			tmp = 0x07;
-		}
-		else {
+		} else {
 			tmp = tw_read(TW6864_R_CHANNEL(TW6869_R_STANDARD_4, ch));
-			tmp&= 0xF8;
-			tmp|= IS_PAL(value) ? 1 : 0;
+			tmp &= 0xF8;
+			tmp |= IS_PAL(value) ? 1 : 0;
 		}
 		tw_write(TW6864_R_CHANNEL(TW6869_R_STANDARD_4, ch), tmp);
 	}
@@ -303,8 +301,8 @@ static u32 tw686x_dev_map_pixelformat(u32 fourcc)
 
 void tw686x_dev_set_pixelformat(struct tw686x_vdev *dev, u32 fourcc)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
 	u32 uConfig = tw_read(TW6864_R_CH0to7_CONFIG_REG(ch));
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
@@ -316,11 +314,11 @@ void tw686x_dev_set_pixelformat(struct tw686x_vdev *dev, u32 fourcc)
 
 void tw686x_dev_set_size(struct tw686x_vdev *dev, int width, int height)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int   ch = dev->channel_id;
-	u32   tmp, tmp1, tmp2;
-	int   maxWidth = TW686X_REMOVE_BLACKSTRIPE ? 720 : 704;
-	bool  isPal = IS_PAL(dev->tvnorm);
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
+	u32 tmp, tmp1, tmp2;
+	int maxWidth = TW686X_REMOVE_BLACKSTRIPE ? 720 : 704;
+	bool isPal = IS_PAL(dev->tvnorm);
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d, %d)\n", __func__, width, height);
 
@@ -349,7 +347,7 @@ void tw686x_dev_set_size(struct tw686x_vdev *dev, int width, int height)
 
         printk(KERN_ERR "setting size in dev, width = %d, height = %d", width, height);
 
-	if(ch < 4) {
+	if (ch < 4) {
 		tw_write(TW6864_R_CHANNEL(TW6864_R_HSCALE_LO_0,ch),  tmp);
 
 		tmp = tmp2 & 0xFF;
@@ -500,17 +498,16 @@ void tw686x_dev_set_size2(struct tw686x_vdev *dev, int width, int height)
 
 void tw686x_dev_set_vdelay(struct tw686x_vdev *dev, int value)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
-	if(ch < 4) {
+	if (ch < 4) {
 		tw_write(TW6864_R_CHANNEL(TW6864_R_VDELAY_0,ch), (u32)value);
 		tw_write(TW6864_R_CHANNEL(TW6864_R_VDELAY_F2_0,ch), (u32)value);
-	}
-	else {
-	    ch -= 4;
+	} else {
+		ch -= 4;
 		tw_write(TW6864_R_CHANNEL(TW6869_R_VDELAY_4,ch), (u32)value);
 		tw_write(TW6864_R_CHANNEL(TW6869_R_VDELAY_F2_4,ch), (u32)value);
 	}
@@ -518,17 +515,16 @@ void tw686x_dev_set_vdelay(struct tw686x_vdev *dev, int value)
 
 void tw686x_dev_set_bright(struct tw686x_vdev *dev, int val)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
 
 	//if(1) { val = 0x00; }
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
-	if(ch<4) {
+	if (ch < 4) {
 		tw_write(TW6864_R_BRIGHT(ch), val);
-	}
-	else {
+	} else {
 		ch -= 4;
 		tw_write(TW6864_R_CHANNEL(TW6869_R_BRIGHT_4,ch), val);
 	}
@@ -536,17 +532,16 @@ void tw686x_dev_set_bright(struct tw686x_vdev *dev, int val)
 
 void tw686x_dev_set_contrast(struct tw686x_vdev *dev, int val)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
 
 	//if(1) { val = 0x64; }
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
-	if(ch<4) {
+	if (ch <4 ) {
 		tw_write(TW6864_R_CONTRAST(ch),  val);
-	}
-	else {
+	} else {
 		ch -= 4;
 		tw_write(TW6864_R_CHANNEL(TW6869_R_CONTRAST_4,ch), val);
 	}
@@ -554,17 +549,16 @@ void tw686x_dev_set_contrast(struct tw686x_vdev *dev, int val)
 
 void tw686x_dev_set_hue(struct tw686x_vdev *dev, int val)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
 
 	//if(1) { val = 0; }
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
-	if(ch<4) {
+	if (ch < 4) {
 		tw_write(TW6864_R_HUE(ch),  val);
-	}
-	else {
+	} else {
 		ch -= 4;
 		tw_write(TW6864_R_CHANNEL(TW6869_R_HUE_4,ch), val);
 	}
@@ -572,18 +566,17 @@ void tw686x_dev_set_hue(struct tw686x_vdev *dev, int val)
 
 void tw686x_dev_set_saturation(struct tw686x_vdev *dev, int val)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
 
 	//if(1) { val = 0x80; }
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
-	if(ch<4) {
+	if (ch < 4) {
 		tw_write(TW6864_R_SAT_U(ch),  val);
 		tw_write(TW6864_R_SAT_V(ch),  val);
-	}
-	else {
+	}  else {
 		ch -= 4;
 		tw_write(TW6864_R_CHANNEL(TW6869_R_SAT_U_4,ch), val);
 		tw_write(TW6864_R_CHANNEL(TW6869_R_SAT_V_4,ch), val);
@@ -592,8 +585,8 @@ void tw686x_dev_set_saturation(struct tw686x_vdev *dev, int val)
 
 void tw686x_dev_set_sharpness(struct tw686x_vdev *dev, int val)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
 
 	val &= 0x0F;
 	val |= 0x10;//0xA0;
@@ -602,10 +595,9 @@ void tw686x_dev_set_sharpness(struct tw686x_vdev *dev, int val)
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
-	if(ch<4) {
+	if (ch < 4) {
 		tw_write(TW6864_R_SHARPNESS(ch),  val);
-	}
-	else {
+	} else {
 		ch -= 4;
 		tw_write(TW6864_R_CHANNEL(TW6869_R_SHARPNESS_4,ch), val);
 	}
@@ -613,30 +605,29 @@ void tw686x_dev_set_sharpness(struct tw686x_vdev *dev, int val)
 
 u32 tw686x_dev_get_decoderstatus(struct tw686x_vdev *dev)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
 
-	if(ch < 4) {
+	if (ch < 4)
 		return tw_read(TW6864_R_CHANNEL(TW6864_R_VSTATUS_0, ch));
-	}
 
 	return tw_read(TW6864_R_CHANNEL(TW6869_R_VSTATUS_4, ch-4));
 }
 
 int tw686x_dev_get_signal(struct tw686x_vdev *dev)
 {
-    u32 vstatus = tw686x_dev_get_decoderstatus( dev );
+	u32 vstatus = tw686x_dev_get_decoderstatus(dev);
 
 	//dvprintk(DPRT_LEVEL0, dev, "%s() vstatus=%x\n", __func__, vstatus);
 
-    return (!(vstatus&BIT(7)) && (vstatus&BIT(6)));
+	return (!(vstatus&BIT(7)) && (vstatus&BIT(6)));
 }
 
 u32 tw686x_dev_map_fieldrate(int nFieldRate, bool bNTSC)
 {
 	u32 uRate = 0;
 
-	if(!bNTSC) {
+	if (!bNTSC) {
 		switch(nFieldRate) {
 		case 0:
 			uRate = 0;
@@ -697,8 +688,7 @@ u32 tw686x_dev_map_fieldrate(int nFieldRate, bool bNTSC)
 			uRate = 0x15555555;
 			break;
 		}
-	}
-	else {
+	} else {
 		switch(nFieldRate) {
 		case 0:
 			uRate = 0;
@@ -773,53 +763,56 @@ u32 tw686x_dev_map_framerate(int nFieldRate1, int nFieldRate2, bool bNTSC, bool 
 {
 	u32 uRate = 0;
 
-	if(nFieldRate1 == 0) {
+	if (nFieldRate1 == 0) {
 		uRate = tw686x_dev_map_fieldrate(nFieldRate2, bNTSC);
-	}
-	else if(nFieldRate2 == 0) {
+	} else if (nFieldRate2 == 0) {
 		uRate = (tw686x_dev_map_fieldrate(nFieldRate1, bNTSC) << 1);
-	}
-	else {
-		if(b6864) {
+	} else {
+		if (b6864) {
 			uRate = bNTSC ? 30 : 25;
-			if(nFieldRate1>(int)uRate) nFieldRate1 = (int)uRate;
-			if(nFieldRate2>(int)uRate) nFieldRate2 = (int)uRate;
-			if(uRate==nFieldRate1) {
-				uRate = tw686x_dev_map_fieldrate(nFieldRate1, bNTSC) |
-						(tw686x_dev_map_fieldrate(nFieldRate2, bNTSC) << 1);
+			if (nFieldRate1>(int)uRate)
+				nFieldRate1 = (int)uRate;
+			if (nFieldRate2>(int)uRate)
+				nFieldRate2 = (int)uRate;
+			if (uRate==nFieldRate1) {
+				uRate = tw686x_dev_map_fieldrate(nFieldRate1,
+								 bNTSC) |
+					(tw686x_dev_map_fieldrate(nFieldRate2,
+								  bNTSC) << 1);
+			} else {
+				uRate = (tw686x_dev_map_fieldrate(nFieldRate1,
+								  bNTSC) << 1) |
+					(tw686x_dev_map_fieldrate(nFieldRate2,
+								  bNTSC) << 2);
 			}
-			else {
-				uRate = (tw686x_dev_map_fieldrate(nFieldRate1, bNTSC)<<1) |
-						(tw686x_dev_map_fieldrate(nFieldRate2, bNTSC)<<2);
-			}
-		}
-		else {
+		} else {
 			uRate = tw686x_dev_map_fieldrate(nFieldRate1, bNTSC) |
-					(tw686x_dev_map_fieldrate(nFieldRate2, bNTSC) << 1);
+					(tw686x_dev_map_fieldrate(nFieldRate2,
+								  bNTSC) << 1);
 		}
 	}
-	if(uRate > 0) {
+	if (uRate > 0)
 		uRate |= 0x80000000;
-	}
 
 	return uRate;
 }
 
 void tw686x_dev_set_framerate(struct tw686x_vdev *dev, int val, int field)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
-    u32 uRate = 0;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
+	u32 uRate = 0;
 
-    if(field == V4L2_FIELD_TOP) {
-        uRate = tw686x_dev_map_framerate(val, 0, !IS_PAL(dev->tvnorm), false);
-    }
-    else if(field == V4L2_FIELD_BOTTOM) {
-        uRate = tw686x_dev_map_framerate(0,val, !IS_PAL(dev->tvnorm), false);
-    }
-    else {
-        uRate = tw686x_dev_map_framerate(val, val, !IS_PAL(dev->tvnorm), true);
-    }
+	if (field == V4L2_FIELD_TOP) {
+		uRate = tw686x_dev_map_framerate(val, 0, !IS_PAL(dev->tvnorm),
+						 false);
+	} else if (field == V4L2_FIELD_BOTTOM) {
+		uRate = tw686x_dev_map_framerate(0,val, !IS_PAL(dev->tvnorm),
+						 false);
+	} else {
+		uRate = tw686x_dev_map_framerate(val, val,
+						 !IS_PAL(dev->tvnorm), true);
+	}
 
 	tw_write(TW6864_R_DROP_FIELD_REG(ch), uRate); //0x95555555 for even only, 0xd5555555 for odd only
 }
@@ -829,44 +822,42 @@ void tw686x_dev_set_framerate(struct tw686x_vdev *dev, int val, int field)
 //----------------------------------------------
 void tw686x_dev_run(struct tw686x_vdev *dev, bool b_run)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int  ch   = dev->channel_id;
-	u32  tmp  = tw_read(TW6864_R_DMA_CMD);
-	u32  tmp1 = tw_read(TW6864_R_DMA_CHANNEL_ENABLE);
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
+	u32 tmp = tw_read(TW6864_R_DMA_CMD);
+	u32 tmp1 = tw_read(TW6864_R_DMA_CHANNEL_ENABLE);
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d %d)\n", __func__, ch, b_run);
 
-	if(b_run) {
-        tmp |= (1<<31);
-        tmp |= (1<<ch);
-        tmp1|= (1<<ch);
-	}
-	else {
-		if(!(tmp&(1<<ch)) && !(tmp1&(1<<ch))) {
+	if (b_run) {
+		tmp |= (1<<31);
+		tmp |= (1<<ch);
+		tmp1 |= (1<<ch);
+	} else {
+		if (!(tmp&(1<<ch)) && !(tmp1&(1<<ch)))
 			return;
-		}
 		tmp &= ~(1<<ch);
 		tmp1&= ~(1<<ch);
-		if( tmp1 == 0 ) {
-		    tmp = 0;
-		}
+		if (tmp1 == 0)
+			tmp = 0;
 	}
 
 	tw_write(TW6864_R_DMA_CHANNEL_ENABLE, tmp1);
 	tw_write(TW6864_R_DMA_CMD, tmp);
 }
 
-void tw686x_dev_set_dma(struct tw686x_vdev *dev, int width, int height, int linewidth)
+void tw686x_dev_set_dma(struct tw686x_vdev *dev, int width, int height,
+			int linewidth)
 {
-	struct tw686x_dmadesc * dma_desc;
-    struct tw686x_chip *chip = dev->chip;
-    int   ch = dev->channel_id;
-	bool  is4CIF = IS_PAL(dev->tvnorm) ? (height>288) : (height>240);
-	int   nHeight = !is4CIF ? height : height/2;
-	u32   uTemp, uConfig;
-	int   linepitch = linewidth;
-	int   idx_begin = ch*TW686X_DMA_DESC_UNIT;
-	int	  idx_end   = (ch+1)*TW686X_DMA_DESC_UNIT-1;
+	struct tw686x_dmadesc *dma_desc;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
+	bool is4CIF = IS_PAL(dev->tvnorm) ? (height > 288) : (height > 240);
+	int nHeight = !is4CIF ? height : height/2;
+	u32 uTemp, uConfig;
+	int linepitch = linewidth;
+	int idx_begin = ch*TW686X_DMA_DESC_UNIT;
+	int idx_end = (ch+1) * TW686X_DMA_DESC_UNIT - 1;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d) is4CIF=%d\n", __func__, ch, is4CIF);
 
@@ -875,10 +866,10 @@ void tw686x_dev_set_dma(struct tw686x_vdev *dev, int width, int height, int line
 	 */
 	uTemp = (!IS_TW686X_DMA_MODE_BLOCK) ? 0 : (!is4CIF ? 3 : 2);
 
-	uConfig  = tw_read( TW6864_R_PHASE_REF_CONFIG );
+	uConfig = tw_read(TW6864_R_PHASE_REF_CONFIG);
 	uConfig &= ~(3<<(16+(ch<<1)));
 	uConfig |= (uTemp<<(16+(ch<<1)));
-	tw_write( TW6864_R_PHASE_REF_CONFIG, uConfig );
+	tw_write(TW6864_R_PHASE_REF_CONFIG, uConfig);
 
 	uConfig = tw_read(TW6864_R_CH0to7_CONFIG_REG(ch));
 	uConfig = (uConfig & ~0x1FF)		| (idx_begin&0x1FF);			//m_StartIdx
@@ -894,80 +885,85 @@ void tw686x_dev_set_dma(struct tw686x_vdev *dev, int width, int height, int line
 	tw_write(TW6864_R_CH0to7_CONFIG_REG(ch), uConfig);
 	tw_write(TW6864_R_DROP_FIELD_REG(ch), 0);					        //0x95555555 for even only, 0xd5555555 for odd only
 
-    if( !IS_TW686X_DMA_MODE_BLOCK ) {
+	if (!IS_TW686X_DMA_MODE_BLOCK) {
 #define DMA_STATUS_HOST_NOT_AVAIABLE    0
-        dma_desc = TW686X_DMA_DESC(dev, P);
-        for( uTemp=0; uTemp<TW686X_DMA_DESC_UNIT; uTemp++ ) {
-            dma_desc[uTemp].ctrl = (DMA_STATUS_HOST_NOT_AVAIABLE&3)<<30;
-        }
-        dma_desc = TW686X_DMA_DESC(dev, B);
-        for(uTemp=0; uTemp<TW686X_DMA_DESC_UNIT; uTemp++) {
-            dma_desc[uTemp].ctrl = (DMA_STATUS_HOST_NOT_AVAIABLE&3)<<30;
-        }
-    }
-    else {
-        tw_write( TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_0, ch), 0 );
-        tw_write( TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_0, ch), 0 );
-        tw_write( TW6864_R_BDMA(TW6864_R_BDMA_WHP_0, ch),
-                    (linewidth&0x7FF) |						//line width
-                    ((linepitch&0x7FF)<<11) |				//pitch
-                    ((nHeight&0x7FF)<<22)					//height
-                    );
-        tw_write( TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_F2_0, ch), 0 );
-        tw_write( TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_F2_0, ch), 0 );
-        tw_write( TW6864_R_BDMA(TW6864_R_BDMA_WHP_F2_0, ch),
-                    (linewidth&0x7FF) |						//line width
-                    ((linepitch&0x7FF)<<11) |				//pitch
-                    ((nHeight&0x7FF)<<22)					//height
-                    );
-    }
+		dma_desc = TW686X_DMA_DESC(dev, P);
+		for (uTemp=0; uTemp<TW686X_DMA_DESC_UNIT; uTemp++) {
+			dma_desc[uTemp].ctrl = (DMA_STATUS_HOST_NOT_AVAIABLE & 
+						3) << 30;
+		}
+		dma_desc = TW686X_DMA_DESC(dev, B);
+		for (uTemp=0; uTemp<TW686X_DMA_DESC_UNIT; uTemp++) {
+			dma_desc[uTemp].ctrl = (DMA_STATUS_HOST_NOT_AVAIABLE &
+						3) << 30;
+		}
+	} else {
+		tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_0, ch), 0);
+		tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_0, ch), 0);
+		tw_write(TW6864_R_BDMA(TW6864_R_BDMA_WHP_0, ch),
+		    (linewidth&0x7FF) |						//line width
+		    ((linepitch&0x7FF)<<11) |				//pitch
+		    ((nHeight&0x7FF)<<22)					//height
+		    );
+		tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_F2_0, ch), 0);
+		tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_F2_0, ch), 0);
+		tw_write(TW6864_R_BDMA(TW6864_R_BDMA_WHP_F2_0, ch),
+		    (linewidth&0x7FF) |						//line width
+		    ((linepitch&0x7FF)<<11) |				//pitch
+		    ((nHeight&0x7FF)<<22)					//height
+		    );
+	}
 
 	//field 2
-	if(!is4CIF) {
+	if (!is4CIF) {
 		tw686x_dev_set_size(dev, width, nHeight);
-        tw686x_dev_set_size2(dev, width, nHeight);
-	}
-	else {
+		tw686x_dev_set_size2(dev, width, nHeight);
+	} else {
 		tw686x_dev_set_size2(dev, width, nHeight);
 		tw686x_dev_set_size(dev, width, nHeight);
 	}
 }
 
-int tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf, struct tw686x_buf *buf)
+int tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf,
+			  struct tw686x_buf *buf)
 {
-    struct tw686x_chip *chip = dev->chip;
-    int ch = dev->channel_id;
-    dma_addr_t dma_addr = buf ? videobuf_to_dma_contig_isl(&buf->vb) : 0;
+	struct tw686x_chip *chip = dev->chip;
+	int ch = dev->channel_id;
+	dma_addr_t dma_addr = buf ? videobuf_to_dma_contig_isl(&buf->vb) : 0;
 
- 	dvprintk(DPRT_LEVEL0, dev, "%s(n_buf=%d, buf=%d 0x%08x)\n", __func__, nbuf, buf->vb.i, (u32)dma_addr);
+	dvprintk(DPRT_LEVEL0, dev, "%s(n_buf=%d, buf=%d 0x%08x)\n", __func__, nbuf, buf->vb.i, (u32)dma_addr);
 
-    if( V4L2_FIELD_HAS_BOTH(dev->field) ) {
-        switch( nbuf ) {
-        case 0:
-            tw_write( TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_0, ch), (u32)dma_addr );
-            break;
-        case 1:
-            tw_write( TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_0, ch), (u32)dma_addr );
-            break;
-        }
-    }
-    else {
-        switch( nbuf ) {
-        case 0:
-            tw_write( TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_0, ch), (u32)dma_addr );
-            break;
-        case 1:
-            tw_write( TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_F2_0, ch), (u32)dma_addr );
-            break;
-        case 2:
-            tw_write( TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_0, ch), (u32)dma_addr );
-            break;
-        case 3:
-            tw_write( TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_F2_0, ch), (u32)dma_addr );
-            break;
-        }
-    }
-
+	if (V4L2_FIELD_HAS_BOTH(dev->field)) {
+		switch(nbuf) {
+		case 0:
+			tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_0, ch),
+				 (u32)dma_addr);
+			break;
+		case 1:
+			tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_0, ch),
+				 (u32)dma_addr);
+			break;
+		}
+	} else {
+		switch(nbuf) {
+		case 0:
+			tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_0, ch),
+				 (u32)dma_addr);
+			break;
+		case 1:
+			tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_F2_0, ch),
+				 (u32)dma_addr );
+			break;
+		case 2:
+			tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_0, ch),
+				 (u32)dma_addr);
+			break;
+		case 3:
+			tw_write(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_F2_0, ch),
+				 (u32)dma_addr);
+			break;
+		}
+	}
     return 0;
 }
 
@@ -1138,18 +1134,16 @@ int tw686x_dev_set_audio(struct tw686x_chip *chip, int samplerate, int bits, int
          return 0;
 }
 
-int tw686x_dev_set_adma_buffer(struct tw686x_adev *dev, u32 buf_addr, int pb, int ch)
+int tw686x_dev_set_adma_buffer(struct tw686x_adev *dev, u32 buf_addr,
+			       int pb, int ch)
 {
-    struct tw686x_chip *chip = dev->chip;
+	struct tw686x_chip *chip = dev->chip;
 
-    if(pb == 0) {
-        tw_write(TW6864_R_CH8to15_CONFIG_REG_P(ch), buf_addr);
-    }
-    else {
-        tw_write(TW6864_R_CH8to15_CONFIG_REG_B(ch), buf_addr);
-    }
-//    printk(KERN_ERR "in set_adma_buffer: buf_addr - %x; pb - %d");
-
+	if (pb == 0) {
+		tw_write(TW6864_R_CH8to15_CONFIG_REG_P(ch), buf_addr);
+	} else {
+		tw_write(TW6864_R_CH8to15_CONFIG_REG_B(ch), buf_addr);
+	}
 	//daprintk(DPRT_LEVEL0, dev, "%s(%x %d)\n", __func__, buf_addr, pb);
 
     return 0;
@@ -1160,28 +1154,28 @@ int tw686x_dev_set_adma_buffer(struct tw686x_adev *dev, u32 buf_addr, int pb, in
 //----------------------------------------------
 void tw686x_dev_run_audio(struct tw686x_adev *dev, bool b_run, unsigned int ch)
 {
-        struct tw686x_chip *chip = dev->chip;
-	u32  tmp  = tw_read(TW6864_R_DMA_CMD);
-	u32  tmp1 = tw_read(TW6864_R_DMA_CHANNEL_ENABLE);
+	struct tw686x_chip *chip = dev->chip;
+	u32 tmp = tw_read(TW6864_R_DMA_CMD);
+	u32 tmp1 = tw_read(TW6864_R_DMA_CHANNEL_ENABLE);
 
-        ch   += TW686X_AUDIO_BEGIN;
+        ch += TW686X_AUDIO_BEGIN;
 //	daprintk(DPRT_LEVEL0, dev, "%s(%d %d)\n", __func__, ch, b_run);
 
-        if (b_run) {
-            tmp |= (1<<31);
-            tmp |= (1<<ch);
-            tmp1 |= (1<<ch);
+	if (b_run) {
+		tmp |= (1<<31);
+		tmp |= (1<<ch);
+		tmp1 |= (1<<ch);
         } else {
-            if (!(tmp&(1<<ch)) && !(tmp1&(1<<ch)))
-                return;
-            tmp &= ~(1<<ch);
-            tmp1&= ~(1<<ch);
-            if (tmp1 == 0)
-                tmp = 0;
+		if (!(tmp&(1<<ch)) && !(tmp1&(1<<ch)))
+			return;
+		tmp &= ~(1<<ch);
+		tmp1&= ~(1<<ch);
+		if (tmp1 == 0)
+			tmp = 0;
 	}
-        tw_write(TW6864_R_DMA_CHANNEL_ENABLE, tmp1);
-        printk(KERN_ERR "channel %d: run audio, action %d, tmp %X, tmp1 %X", ch-8, b_run, tmp, tmp1);
-        tw_write(TW6864_R_DMA_CMD, tmp);
+	tw_write(TW6864_R_DMA_CHANNEL_ENABLE, tmp1);
+//	printk(KERN_ERR "channel %d: run audio, action %d, tmp %X, tmp1 %X", ch-8, b_run, tmp, tmp1);
+	tw_write(TW6864_R_DMA_CMD, tmp);
 }
 
 //----------------------------------------------
@@ -1189,74 +1183,80 @@ void tw686x_dev_run_audio(struct tw686x_adev *dev, bool b_run, unsigned int ch)
 //----------------------------------------------
 void tw686x_dev_set_pbdesc(struct tw686x_vdev *dev)
 {
-    struct tw686x_chip *chip = dev->chip;
+	struct tw686x_chip *chip = dev->chip;
 	u32 page_table_p[TW6864_MAX_NUM_SG_DMA] = {
-		TW6869_R_DMA_PAGE_TABLE0, TW6869_R_DMA_PAGE_TABLE2, TW6869_R_DMA_PAGE_TABLE4, TW6869_R_DMA_PAGE_TABLE6,
-		TW6869_R_DMA_PAGE_TABLE8, TW6869_R_DMA_PAGE_TABLEA, TW6869_R_DMA_PAGE_TABLEC, TW6869_R_DMA_PAGE_TABLEE
+		TW6869_R_DMA_PAGE_TABLE0, TW6869_R_DMA_PAGE_TABLE2,
+		TW6869_R_DMA_PAGE_TABLE4, TW6869_R_DMA_PAGE_TABLE6,
+		TW6869_R_DMA_PAGE_TABLE8, TW6869_R_DMA_PAGE_TABLEA,
+		TW6869_R_DMA_PAGE_TABLEC, TW6869_R_DMA_PAGE_TABLEE
 	};
 	u32 page_table_b[TW6864_MAX_NUM_SG_DMA] = {
-		TW6869_R_DMA_PAGE_TABLE1, TW6869_R_DMA_PAGE_TABLE3, TW6869_R_DMA_PAGE_TABLE5, TW6869_R_DMA_PAGE_TABLE7,
-		TW6869_R_DMA_PAGE_TABLE9, TW6869_R_DMA_PAGE_TABLEB, TW6869_R_DMA_PAGE_TABLED, TW6869_R_DMA_PAGE_TABLEF
+		TW6869_R_DMA_PAGE_TABLE1, TW6869_R_DMA_PAGE_TABLE3,
+		TW6869_R_DMA_PAGE_TABLE5, TW6869_R_DMA_PAGE_TABLE7,
+		TW6869_R_DMA_PAGE_TABLE9, TW6869_R_DMA_PAGE_TABLEB,
+		TW6869_R_DMA_PAGE_TABLED, TW6869_R_DMA_PAGE_TABLEF
 	};
 
-	tw_write(page_table_p[dev->channel_id], (u32)dev->dma_desc[TW686X_DMA_DESC_P].dma);
-	tw_write(page_table_b[dev->channel_id], (u32)dev->dma_desc[TW686X_DMA_DESC_B].dma);
+	tw_write(page_table_p[dev->channel_id],
+		 (u32)dev->dma_desc[TW686X_DMA_DESC_P].dma);
+	tw_write(page_table_b[dev->channel_id],
+		 (u32)dev->dma_desc[TW686X_DMA_DESC_B].dma);
 }
 
 static unsigned int tw6869_get_channel_addr(u8 ch)
 {
-        unsigned int addr;
-        switch (ch) {
-            case 0:
-                addr = TW6869_R_AUDIO_GAIN_0;
-                break;
-            case 1:
-                addr = TW6869_R_AUDIO_GAIN_1;
-                break;
-            case 2:
-                addr = TW6869_R_AUDIO_GAIN_2;
-                break;
-            case 3:
-                addr = TW6869_R_AUDIO_GAIN_3;
-                break;
-            case 4:
-                addr = TW6869_R_AUDIO_GAIN_4;
-                break;
-            case 5:
-                addr = TW6869_R_AUDIO_GAIN_5;
-                break;
-            case 6:
-                addr = TW6869_R_AUDIO_GAIN_6;
-                break;
-            case 7:
-                addr = TW6869_R_AUDIO_GAIN_7;
-                break;
-            default:
-                addr = TW6869_R_AUDIO_GAIN_0;
-                break;
-        };
-        return addr;
+	unsigned int addr;
+	switch (ch) {
+	case 0:
+		addr = TW6869_R_AUDIO_GAIN_0;
+		break;
+	case 1:
+		addr = TW6869_R_AUDIO_GAIN_1;
+		break;
+	case 2:
+		addr = TW6869_R_AUDIO_GAIN_2;
+		break;
+	case 3:
+		addr = TW6869_R_AUDIO_GAIN_3;
+		break;
+	case 4:
+		addr = TW6869_R_AUDIO_GAIN_4;
+		break;
+	case 5:
+		addr = TW6869_R_AUDIO_GAIN_5;
+		break;
+	case 6:
+		addr = TW6869_R_AUDIO_GAIN_6;
+		break;
+	case 7:
+		addr = TW6869_R_AUDIO_GAIN_7;
+		break;
+	default:
+		addr = TW6869_R_AUDIO_GAIN_0;
+		break;
+	};
+	return addr;
 }
 
 u8 tw6869_get_audio_gain(struct tw686x_adev *dev, u8 ch)
 {
-        struct tw686x_chip *chip = dev->chip;
-        u8 val, i;
-        unsigned int addr;
+	struct tw686x_chip *chip = dev->chip;
+	u8 val, i;
+	unsigned int addr;
 
-        addr = tw6869_get_channel_addr(ch);
-        val = tw_read(tw6869_get_channel_addr(ch));
-        for (i=0; val; i++)
-            val = val >> 1;
-        return i;
+	addr = tw6869_get_channel_addr(ch);
+	val = tw_read(tw6869_get_channel_addr(ch));
+	for (i=0; val; i++)
+		val = val >> 1;
+	return i;
 }
 
 void tw6869_set_audio_gain(struct tw686x_adev *dev, u8 ch, u8 val)
 {
-        struct tw686x_chip *chip = dev->chip;
-        unsigned int addr;
+	struct tw686x_chip *chip = dev->chip;
+	unsigned int addr;
 
-        addr = tw6869_get_channel_addr(ch);
-        val = (1 << val) - 1;
-        tw_write(addr, 0x7f & val);
+	addr = tw6869_get_channel_addr(ch);
+	val = (1 << val) - 1;
+	tw_write(addr, 0x7f & val);
 }
