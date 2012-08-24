@@ -931,7 +931,7 @@ int tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf,
 	dma_addr_t dma_addr = buf ? videobuf_to_dma_contig_isl(&buf->vb) : 0;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(n_buf=%d, buf=%d 0x%08x)\n", __func__, nbuf, buf->vb.i, (u32)dma_addr);
-	printk(KERN_ERR "IN DMABUF");
+	printk(KERN_ERR "IN DMABUF nbuf - %d, dma_addr - %X", nbuf, dma_addr);
 
 	if (V4L2_FIELD_HAS_BOTH(dev->field)) {
 		switch (nbuf) {
