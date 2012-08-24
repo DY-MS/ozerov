@@ -224,6 +224,7 @@ void tw686x_video_start(struct tw686x_vdev* dev)
 	}
 
 	if (dev->pb_next > 0) {
+		printk(KERN_ERR "START DMA in video start");
 		tw686x_dev_run(dev, true);
 		dev->dma_started = true;
 	}
@@ -250,6 +251,7 @@ int tw686x_video_restart(struct tw686x_vdev *dev, bool b_framerate)
 
 //	assert_spin_locked(dev->slock);
 
+	printk(KERN_ERR "STOP DMA in video restart");
 	tw686x_dev_run(dev, false);
 	dev->dma_started = false;
 	dev->pb_next = 0;
@@ -292,6 +294,7 @@ static int tw686x_buffer_next(struct tw686x_vdev *dev,
 	int ret = -EINVAL;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, dev->pb_next);
+	printk(KERN_ERR "in buffer next");
 
 //	assert_spin_locked(dev->slock);
 	if (!list_empty(&q->queued)) {
@@ -385,6 +388,7 @@ static void tw686x_buffer_timeout(unsigned long data)
 	unsigned long flags;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
+	printk(KERN_ERR "in buffer timeout");
 
 	spin_lock_irqsave(dev->slock, flags);
 
@@ -422,6 +426,7 @@ static void tw686x_buffer_timeout(unsigned long data)
             tw686x_buffer_next(dev, &dev->video_q, dev->pb_curr);
         }
         else if( dev->pb_next<=0 ) {
+	    printk(KERN_ERR "STOP DMA in buffer timeout");
             tw686x_dev_run( dev, false );
             dev->dma_started = false;
             dev->pb_next = 0;
@@ -442,6 +447,7 @@ static int buffer_activate(struct tw686x_vdev *dev, struct tw686x_buf *buf,
 	struct tw686x_dmaqueue *q = &dev->video_q;
 
 	dvprintk(DPRT_LEVEL0, dev, "activate buf=%d\n", buf->vb.i);
+	printk(KERN_ERR "in buffer activate: pb_cur = %d", dev->pb_curr);
 
 	buf->vb.state = VIDEOBUF_ACTIVE;
 	if (!queued)
@@ -457,7 +463,6 @@ static int buffer_activate(struct tw686x_vdev *dev, struct tw686x_buf *buf,
 		tw686x_dev_set_dmadesc(dev, dma_pb, buf);
 	}
 	dev->pb_curr = (dev->pb_curr + 1) % dev->buf_needs;
-	printk(KERN_ERR "in buffer activate: pb_cur = %d", dev->pb_curr);
 //	mod_timer(&q->timeout, jiffies+BUFFER_TIMEOUT);
 
 	return 0;
@@ -595,6 +600,7 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 		buf->activate(dev, buf, dev->pb_curr, false);
 		printk(KERN_ERR "dma_started - %d", dev->dma_started);
 		if (!dev->dma_started) {
+			printk(KERN_ERR "START DMA in buffer queue");
 			tw686x_dev_run(dev, true);
 			dev->dma_started = true;
 		}
@@ -762,6 +768,7 @@ static int video_release(struct inode *inode, struct file *file)
 	/* stop video capture */
 	if (res_check(fh, RESOURCE_VIDEO)) {
 		res_free(dev,fh,RESOURCE_VIDEO);
+		printk(KERN_ERR "STOP DMA in video release");
 		tw686x_dev_run(dev, false);
 		videobuf_streamoff(&fh->vidq);
 	}
@@ -1484,7 +1491,9 @@ int tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_status)
         tw_read(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_0, dev->channel_id)));
 */
 
+	printk(KERN_ERR "in video irq");
 	if (!res_locked(dev, RESOURCE_VIDEO)) {
+		printk(KERN_ERR "STOP DMA in video irq");
 		tw686x_dev_run(dev, false);
 		while (!list_empty(&dev->video_q.active))
 			tw686x_buffer_wakeup( dev, &dev->video_q, VIDEOBUF_ERROR );
@@ -1497,13 +1506,14 @@ int tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_status)
 	   	if (dev->pb_next > 0) {
 			tw686x_buffer_next(dev, &dev->video_q, dev->pb_curr);
 		} else {
+			printk(KERN_ERR "STOP DMA in video irq");
 			tw686x_dev_run(dev, false);
 			dev->dma_started = false;
 			dev->pb_next = 0;
 			dev->pb_curr = 0;
 		}
 	}
-	printk(KERN_ERR "in video irq");
+//	printk(KERN_ERR "in video irq");
 
 	return 0;
 }
