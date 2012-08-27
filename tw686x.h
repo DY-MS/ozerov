@@ -180,6 +180,7 @@ struct tw686x_fh {
         spinlock_t                 slock;
 	struct list_head           vidq_active;
         struct list_head           vidq_queued;
+        struct task_struct      *ring_thread;
 	
 
 	/* video capture */
@@ -313,6 +314,9 @@ struct tw686x_vdev {
         int                        ctl_saturation;
 
 	int	vb_count;
+	
+        wait_queue_head_t       ring_thread_wait;
+	atomic_t		video_users;
 };
 
 /* dmasound dsp status */

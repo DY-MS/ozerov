@@ -22,6 +22,9 @@
 #include <linux/module.h>
 #include <linux/list.h>
 #include <linux/pagemap.h>
+#include <linux/kthread.h>
+#include <linux/freezer.h>
+
 
 #include <media/v4l2-common.h>
 #include <media/v4l2-ioctl.h>
@@ -140,21 +143,22 @@ static void tw6869_set_vb(struct tw686x_vdev *dev, int pb,
 {
         struct tw686x_fh *fh = dev->fh;
 
+/*
         if (return_vb) {
                 printk(KERN_ERR "HERE IN PROBLEM");
                 list_for_each_entry(vb, &fh->vidq_active, queue) {
-//			list_del(&vb->queue);
+			list_del(&vb->queue);
                         vb->state = VIDEOBUF_DONE;
                         printk(KERN_ERR "HERE IN PROBLEM2");
                         do_gettimeofday(&vb->ts);
                         wake_up(&vb->done);
                 }
         }
+*/
 	printk(KERN_ERR "before set vb");
         tw686x_dev_set_dmabuf(dev, pb, vb);
 	printk(KERN_ERR "vb->queue = %X, &fh->vidq_active = %X", vb->queue, &fh->vidq_active);
         list_add_tail(&vb->queue, &fh->vidq_active);
-//        fh->last_vb = vb;
         return;
 }
 
@@ -164,25 +168,98 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
         struct videobuf_buffer *vb;
 
         printk(KERN_ERR "in buffer activate");
-//        spin_lock(&fh->slock);
+        spin_lock(&fh->slock);
         if (list_empty(&fh->vidq_queued))
                 return;
-	printk(KERN_ERR "BEFORE FIRST LIST");
         vb = list_first_entry(&fh->vidq_queued, struct videobuf_buffer, queue);
-        printk(KERN_ERR "BEFORE DEL");
         list_del(&vb->queue);
         vb->state = VIDEOBUF_ACTIVE;
-	printk(KERN_ERR "IN SETTING VB");
         tw6869_set_vb(dev, pb, vb, true);
-	printk(KERN_ERR "after setting DMA");
         dev->vb_count--;
         if (dev->vb_count == 0) {
                 tw686x_dev_run(dev, false);
                 dev->dma_started = false;
                 printk(KERN_ERR "stop DMA");
         }
-//        spin_unlock(&fh->slock);
+        spin_unlock(&fh->slock);
 
+}
+
+static void tw6869_handle_ring(struct tw686x_fh *fh)
+{
+	struct videobuf_buffer *vb;
+	return;
+
+	printk(KERN_ERR "in ring handle");
+	list_for_each_entry(vb, &fh->vidq_active, queue) {
+		list_del(&vb->queue);
+		vb->state = VIDEOBUF_DONE;
+		printk(KERN_ERR "HERE IN PROBLEM2");
+		do_gettimeofday(&vb->ts);
+		wake_up(&vb->done);
+	}
+
+	return;
+}
+
+static int tw6869_ring_thread(void *data)
+{
+        struct tw686x_fh *fh = data;
+        struct tw686x_vdev *dev = fh->dev;
+        DECLARE_WAITQUEUE(wait, current);
+
+        set_freezable();
+        add_wait_queue(&dev->ring_thread_wait, &wait);
+
+        for (;;) {
+                long timeout = schedule_timeout_interruptible(HZ);
+                if (timeout == -ERESTARTSYS || kthread_should_stop())
+                        break;
+                printk(KERN_ERR "in ring thread IN FOR");
+                tw6869_handle_ring(fh);
+                try_to_freeze();
+        }
+
+        remove_wait_queue(&dev->ring_thread_wait, &wait);
+        printk(KERN_ERR "in ring thread END");
+
+        return 0;
+}
+
+
+
+static int tw6869_ring_start(struct tw686x_fh *fh)
+{
+        int err = 0;
+        struct tw686x_vdev *dev = fh->dev;
+
+        printk(KERN_ERR "in ring start channel %d", dev->channel_id);
+        if (atomic_inc_return(&dev->video_users) > 1)
+                return 0;
+
+	printk(KERN_ERR "starting ring fo channel %d", dev->channel_id);
+        fh->ring_thread = kthread_run(tw6869_ring_thread, fh,
+                                        "ring_video%d", fh->dev->channel_id);
+	printk(KERN_ERR "thread started channel %d", dev->channel_id);
+        if (IS_ERR(fh->ring_thread)) {
+                err = PTR_ERR(fh->ring_thread);
+                fh->ring_thread = NULL;
+        }
+        return err;
+}
+
+
+static void tw6869_ring_stop(struct tw686x_fh *fh)
+{
+        struct tw686x_vdev *dev = fh->dev;
+
+        if (atomic_dec_return(&dev->video_users) > 0)
+                return;
+
+        if (fh->ring_thread) {
+                kthread_stop(fh->ring_thread);
+                fh->ring_thread = NULL;
+        }
 }
 
 
@@ -679,6 +756,7 @@ static int video_open(struct file *file)
 	struct list_head *list;
 	enum v4l2_buf_type type = 0;
 	int i = 0;
+	int err;
 
 	mutex_lock(&tw686x_chiplist_lock);
 	list_for_each(list, &tw686x_chiplist) {
@@ -698,16 +776,38 @@ static int video_open(struct file *file)
 	dvprintk(DPRT_LEVEL0, dev, "%s() minor=%d type=%s\n", __func__,
 		 dev->video_dev->minor, v4l2_type_names[type]);
 
-	/* allocate + initialize per filehandle data */
+	// allocate + initialize per filehandle data
 	fh = kzalloc(sizeof(*fh), GFP_KERNEL);
 	if (fh == NULL)
 		return -ENOMEM;
-	file->private_data = fh;
+        spin_lock_init(&fh->slock);
         INIT_LIST_HEAD(&fh->vidq_active);
         INIT_LIST_HEAD(&fh->vidq_queued);
+	fh->dev = dev;
+	file->private_data = fh;
+
 	dev->fh = fh;
 	dev->vb_count = 0;
-	fh->dev = dev;
+	dev->dma_started = 0;
+	atomic_set(&dev->video_users, 0);
+
+        err = tw6869_ring_start(fh);
+        if (err) {
+                printk(KERN_ERR "ALLOCATION PROBLEM !!!!!!!!!!!!");
+                kfree(fh);
+                return err;
+        }
+
+	        fh->type     = type;
+        fh->width    = TW686X_DEFAULT_WIDTH;
+        fh->height   = TW686X_DEFAULT_HEIGHT;
+        fh->fmt      = format_by_fourcc(V4L2_PIX_FMT_YUYV);
+        fh->bytesperline = fh->width*2;
+        fh->ctl_bright  = 0x00;
+        fh->ctl_contrast= 0x64;
+        fh->ctl_hue     = 0x00;
+        fh->ctl_saturation = 0x80;
+/*
 	fh->type = type;
 	fh->width = dev->width;
 	fh->height = dev->height;
@@ -717,6 +817,7 @@ static int video_open(struct file *file)
 	fh->ctl_contrast = dev->ctl_contrast;
 	fh->ctl_hue = dev->ctl_hue;
 	fh->ctl_saturation = dev->ctl_saturation;
+*/
 	//v4l2_prio_open(&dev->prio,&fh->prio);
 
 #if(LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,32))
@@ -752,7 +853,6 @@ static int video_open(struct file *file)
 		    sizeof(struct tw686x_buf),
 		    fh);
 #endif
-	printk(KERN_ERR "video %d, in video open", dev->channel_id);
 	return 0;
 }
 
@@ -833,6 +933,7 @@ static int video_release(struct inode *inode, struct file *file)
 		buffer_release(&fh->vidq, fh->vidq.read_buf);
 		kfree(fh->vidq.read_buf);
 	}
+	tw6869_ring_stop(fh);
 
 	videobuf_mmap_free(&fh->vidq);
 	file->private_data = NULL;
@@ -863,7 +964,9 @@ static int vidioc_g_fmt_vid_cap(struct file *file, void *priv,
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
+	printk(KERN_ERR "first");
 	f->fmt.pix.width = fh->width;
+	printk(KERN_ERR "second");
 	f->fmt.pix.height = fh->height;
 	f->fmt.pix.field = fh->vidq.field;
 	f->fmt.pix.pixelformat = fh->fmt->fourcc;
@@ -1552,6 +1655,8 @@ int tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_status)
 
 	printk(KERN_ERR "IN VIDEO IRQ");
         tw6869_activate_vb(dev, (pb_status >> dev->channel_id) & 1);
+	wake_up_interruptible_all(&dev->ring_thread_wait);
+	
 	return 0;
 /*
 	if (!res_locked(dev, RESOURCE_VIDEO)) {
@@ -1664,6 +1769,7 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 	dvprintk(1, dev, "%s()\n", __func__);
 
 	mutex_init(&dev->lock);
+        init_waitqueue_head(&dev->ring_thread_wait);
 
 	/* init video dma queues */
         INIT_LIST_HEAD(&dev->video_q.active);
