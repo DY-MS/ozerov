@@ -476,6 +476,7 @@ static void buffer_release(struct videobuf_queue *vq,
 	struct tw686x_vdev     *dev = fh->dev;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d) state=%d\n", __func__, vb->i, vb->state);
+	printk(KERN_ERR "in buffer release");
 
 	BUG_ON(in_interrupt());
 
@@ -598,7 +599,6 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 		(dev->pb_next < dev->buf_needs) : (dev->pb_next <= buf->sg_ofo);
 	if (b_active) {
 		buf->activate(dev, buf, dev->pb_curr, false);
-		printk(KERN_ERR "dma_started - %d", dev->dma_started);
 		if (!dev->dma_started) {
 			printk(KERN_ERR "START DMA in buffer queue");
 			tw686x_dev_run(dev, true);
@@ -1521,7 +1521,7 @@ int tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_status)
 int tw686x_video_status(struct tw686x_vdev *dev)
 {
 	dev->vstatus = tw686x_dev_get_decoderstatus(dev);
-//	printk(KERN_ERR "in video status");
+	printk(KERN_ERR "in video status");
 
 	return 0;
 }
