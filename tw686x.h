@@ -177,6 +177,10 @@ struct tw686x_fh {
 	enum v4l2_buf_type         type;
 	u32                        resources;
 	struct videobuf_queue      vidq;
+        spinlock_t                 slock;
+	struct list_head           vidq_active;
+        struct list_head           vidq_queued;
+	
 
 	/* video capture */
 	struct tw686x_fmt         *fmt;
@@ -267,6 +271,7 @@ struct tw686x_chip {
 /* global device status */
 struct tw686x_vdev {
     struct tw686x_chip*        chip;
+	struct tw686x_fh	*fh;
 
 	struct list_head           devlist;
 	struct mutex               lock;
@@ -306,6 +311,8 @@ struct tw686x_vdev {
         int                        ctl_contrast;
         int                        ctl_hue;
         int                        ctl_saturation;
+
+	int	vb_count;
 };
 
 /* dmasound dsp status */
@@ -386,8 +393,8 @@ extern int  tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_sta
 extern int  tw686x_video_daemon(struct tw686x_chip *chip, u32 dma_error);
 extern int  tw686x_video_status(struct tw686x_vdev *dev);
 extern int 	tw686x_video_resetdma(struct tw686x_chip* chip, u32 dma_cmd);
-extern int 	tw686x_video_restart(struct tw686x_vdev *dev, bool b_framerate);
-extern void tw686x_video_start(struct tw686x_vdev* dev);
+//extern int 	tw686x_video_restart(struct tw686x_vdev *dev, bool b_framerate);
+//extern void tw686x_video_start(struct tw686x_vdev* dev);
 
 /* ----------------------------------------------------------- */
 /* tw686x-alsa.c                                              */

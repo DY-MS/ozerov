@@ -928,6 +928,7 @@ int tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf,
 {
 	struct tw686x_chip *chip = dev->chip;
 	int ch = dev->channel_id;
+	printk(KERN_ERR "trying to set dmabuf vb = %X", &buf->vb);
 	dma_addr_t dma_addr = buf ? videobuf_to_dma_contig_isl(&buf->vb) : 0;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(n_buf=%d, buf=%d 0x%08x)\n", __func__, nbuf, buf->vb.i, (u32)dma_addr);

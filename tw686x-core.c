@@ -144,7 +144,7 @@ static int get_resources(struct tw686x_chip *chip)
 	return -EBUSY;
 }
 
-
+/*
 static void tw686x_assist_timeout(unsigned long data)
 {
 	struct tw686x_chip* chip = (struct tw686x_chip*)data;
@@ -172,7 +172,6 @@ static void tw686x_assist_timeout(unsigned long data)
 			}
 		}
 // see later
-        /*
         for(i=0; i<chip->aud_count; i++) {
             if(chip->dma_restart & (1<<(TW686X_AUDIO_BEGIN+i))) {
                 adev = chip->aud_dev;
@@ -181,7 +180,6 @@ static void tw686x_assist_timeout(unsigned long data)
                 tw686x_dev_run_audio(adev, true, i);
             }
         }
-        */
 		chip->dma_restart = 0;
 		spin_unlock_irqrestore(&chip->slock, flags);
 	}
@@ -189,6 +187,7 @@ static void tw686x_assist_timeout(unsigned long data)
 	mod_timer(&chip->tm_assist, jiffies+BUFFER_TIMEOUT*2);
 #endif
 }
+*/
 
 static int tw686x_setup(struct tw686x_chip *chip)
 {
@@ -277,6 +276,7 @@ static int tw686x_setup(struct tw686x_chip *chip)
 		}
 	}
 
+/*
 	if (chip->vid_count > 0) {
 		chip->tm_assist.function = tw686x_assist_timeout;
 		chip->tm_assist.data = (unsigned long)chip;
@@ -285,6 +285,7 @@ static int tw686x_setup(struct tw686x_chip *chip)
 		printk(KERN_ERR "BUFFER_TIMEOUT %d", BUFFER_TIMEOUT);
 	}
 	chip->dma_restart = 0;
+*/
 
 	return 0;
 }
@@ -365,7 +366,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 				dma_status, dma_error, dma_cmd);
 			//DMA time out
 			tw686x_dev_setdma(chip, 0);
-			tw686x_video_resetdma(chip, dma_cmd);
+//			tw686x_video_resetdma(chip, dma_cmd);
 			//tw686x_alsa_resetdma(chip, dma_cmd);
 		}
 
