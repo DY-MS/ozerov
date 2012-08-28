@@ -924,15 +924,14 @@ void tw686x_dev_set_dma(struct tw686x_vdev *dev, int width, int height,
 }
 
 int tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf,
-			  struct tw686x_buf *buf)
+			  struct videobuf_buffer *vb)
 {
 	struct tw686x_chip *chip = dev->chip;
 	int ch = dev->channel_id;
-	printk(KERN_ERR "trying to set dmabuf vb = %X", &buf->vb);
-	dma_addr_t dma_addr = buf ? videobuf_to_dma_contig_isl(&buf->vb) : 0;
+	dma_addr_t dma_addr = vb ? videobuf_to_dma_contig_isl(vb) : 0;
 
-	dvprintk(DPRT_LEVEL0, dev, "%s(n_buf=%d, buf=%d 0x%08x)\n", __func__, nbuf, buf->vb.i, (u32)dma_addr);
-	printk(KERN_ERR "IN DMABUF nbuf - %d, dma_addr - %X", nbuf, dma_addr);
+//	dvprintk(DPRT_LEVEL0, dev, "%s(n_buf=%d, buf=%d 0x%08x)\n", __func__, nbuf, vb->i, (u32)dma_addr);
+//	printk(KERN_ERR "IN DMABUF nbuf - %d, dma_addr - %X", nbuf, dma_addr);
 
 	if (V4L2_FIELD_HAS_BOTH(dev->field)) {
 		switch (nbuf) {
