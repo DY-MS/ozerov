@@ -238,6 +238,7 @@ struct tw686x_i2c {
 struct tw686x_chip {
 	struct list_head           chiplist;
 	spinlock_t                 slock;
+	spinlock_t		   devrun_slock;
 	atomic_t               	 video_users;
         wait_queue_head_t       ring_thread_wait;
         struct task_struct      *ring_thread;
@@ -315,7 +316,7 @@ struct tw686x_vdev {
         int                        ctl_hue;
         int                        ctl_saturation;
 
-	int	vb_count;
+	int		vb_count;
 };
 
 /* dmasound dsp status */

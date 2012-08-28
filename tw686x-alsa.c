@@ -127,7 +127,7 @@ static int snd_card_tw686x_capture_trigger(struct snd_pcm_substream * substream,
 	int err = 0;
 
 //	printk(KERN_ERR "channel %d: in trigger before lock >>>>>>>>>>>>>>>>>>>>>>>>>>", substream->number);
-	spin_lock(dev->slock);
+	spin_lock(&dev->chip->devrun_slock);
 	switch (cmd) {
 	case SNDRV_PCM_TRIGGER_START:
 		/* start dma */
@@ -142,8 +142,8 @@ static int snd_card_tw686x_capture_trigger(struct snd_pcm_substream * substream,
 	default:
 		err = -EINVAL;
 	}
-	spin_unlock(dev->slock);
-	printk(KERN_ERR "channel %d: in trigger after lock <<<<<<<<<<<<<<<<<<<<<<<<<<<<", substream->number);
+	spin_unlock(&dev->chip->devrun_slock);
+//	printk(KERN_ERR "channel %d: in trigger after lock <<<<<<<<<<<<<<<<<<<<<<<<<<<<", substream->number);
 
 	return err;
 }

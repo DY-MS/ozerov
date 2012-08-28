@@ -144,7 +144,7 @@ static void tw6869_set_vb(struct tw686x_vdev *dev, int pb,
 	/* this function should be called with spin_lock */
         struct tw686x_fh *fh = dev->fh;
 
-        tw686x_dev_set_dmabuf(dev, pb, b);
+        tw686x_dev_set_dmabuf(dev, pb, vb);
 //	printk(KERN_ERR "vb->queue = %X, &fh->vidq_active = %X", vb->queue, &fh->vidq_active);
         list_add_tail(&vb->queue, &fh->vidq_active);
         return;
@@ -164,16 +164,15 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 		return;
 	}
 	vb = list_first_entry(&fh->vidq_queued, struct videobuf_buffer, queue);
-	printk(KERN_ERR "in buffer activate get first vb");
 	list_del(&vb->queue);
 	vb->state = VIDEOBUF_ACTIVE;
-//        spin_unlock(&fh->slock);
 	tw6869_set_vb(dev, pb, vb, true);
 	printk(KERN_ERR "in buffer activate AFTER SPINLOCK");
-	dev->vb_count--;
 	if (dev->vb_count == 0) {
-		tw686x_dev_run(dev, false);
+		spin_lock(&dev->chip->devrun_slock);
 		dev->dma_started = false;
+		tw686x_dev_run(dev, false);
+		spin_unlock(&dev->chip->devrun_slock);
 		printk(KERN_ERR "stop DMA");
 	}
 	spin_unlock_irqrestore(&fh->slock, flags);
@@ -462,15 +461,19 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
                 vb->state = VIDEOBUF_ACTIVE;
                 if (dev->vb_count == 0)
                         tw6869_set_vb(dev, 0, vb, false);
-                if (dev->vb_count == 1) {
-                        tw6869_set_vb(dev, 0, vb, false);
-                        tw686x_dev_run(dev, true);
-                        dev->dma_started = true;
-                }
+                if (dev->vb_count == 1)
+                        tw6869_set_vb(dev, 1, vb, false);
+			printk(KERN_ERR "in buffer queue BEFORE SLOCK");
+			spin_lock(&dev->chip->devrun_slock);
+			dev->dma_started = true;
+			tw686x_dev_run(dev, true);
+			spin_unlock(&dev->chip->devrun_slock);
+                        printk(KERN_ERR "in buffer queue AFTER SLOCK");
         } else {
                 list_add_tail(&vb->queue, &fh->vidq_queued);
         }
-        spin_unlock_irqrestore(&fh->slock, flags);
+	spin_unlock_irqrestore(&fh->slock, flags);
+	printk(KERN_ERR "in buffer queue released spinlock");
 }
 
 static struct videobuf_queue_ops tw686x_video_qops = {
@@ -530,6 +533,9 @@ static int video_open(struct file *file)
                 return err;
         }
 
+
+
+/*
 	        fh->type     = type;
         fh->width    = TW686X_DEFAULT_WIDTH;
         fh->height   = TW686X_DEFAULT_HEIGHT;
@@ -539,7 +545,7 @@ static int video_open(struct file *file)
         fh->ctl_contrast= 0x64;
         fh->ctl_hue     = 0x00;
         fh->ctl_saturation = 0x80;
-/*
+*/
 	fh->type = type;
 	fh->width = dev->width;
 	fh->height = dev->height;
@@ -549,7 +555,6 @@ static int video_open(struct file *file)
 	fh->ctl_contrast = dev->ctl_contrast;
 	fh->ctl_hue = dev->ctl_hue;
 	fh->ctl_saturation = dev->ctl_saturation;
-*/
 	//v4l2_prio_open(&dev->prio,&fh->prio);
 
 #if(LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,32))
@@ -662,9 +667,10 @@ static int video_release(struct inode *inode, struct file *file)
 		videobuf_streamoff(&fh->vidq);
 	}
 
-	// rewrite ????????
+	spin_lock(&dev->chip->devrun_slock);
 	dev->dma_started = false;
 	tw686x_dev_run(dev, false);
+	spin_unlock(&dev->chip->devrun_slock);
 	if (fh->vidq.read_buf) {
 		buffer_release(&fh->vidq, fh->vidq.read_buf);
 		kfree(fh->vidq.read_buf);
@@ -700,9 +706,7 @@ static int vidioc_g_fmt_vid_cap(struct file *file, void *priv,
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
-	printk(KERN_ERR "first");
 	f->fmt.pix.width = fh->width;
-	printk(KERN_ERR "second");
 	f->fmt.pix.height = fh->height;
 	f->fmt.pix.field = fh->vidq.field;
 	f->fmt.pix.pixelformat = fh->fmt->fourcc;
