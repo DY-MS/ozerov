@@ -144,7 +144,7 @@ static void tw6869_set_vb(struct tw686x_vdev *dev, int pb,
 	/* this function should be called with spin_lock */
         struct tw686x_fh *fh = dev->fh;
 
-        tw686x_dev_set_dmabuf(dev, pb, vb);
+        tw686x_dev_set_dmabuf(dev, pb, b);
 //	printk(KERN_ERR "vb->queue = %X, &fh->vidq_active = %X", vb->queue, &fh->vidq_active);
         list_add_tail(&vb->queue, &fh->vidq_active);
         return;
@@ -1321,61 +1321,6 @@ int tw686x_video_resetdma(struct tw686x_chip *chip, u32 dma_cmd)
 	return 0;
 }
 
-/*
-int tw686x_video_daemon(struct tw686x_chip *chip, u32 dma_error)
-{
-	int i, should_dropdown = 0;
-	struct tw686x_vdev *dev = NULL;
-	struct timeval tv_now;
-	long long tv_diff = 0;
-	long ms_diff = 0;
-
-	do_gettimeofday( &tv_now );
-	tv_diff = 1000000 * ( tv_now.tv_sec - chip->daemon_tv.tv_sec ) +
-		  tv_now.tv_usec - chip->daemon_tv.tv_usec;
-	ms_diff = (long)tv_diff;
-	ms_diff /= 1000;
-
-	for (i=0; i<chip->vid_count; i++)
-		if (dma_error&TW6864_R_DMA_VINT_FIFO(i))
-			chip->daemon_nr++;
-
-	if (chip->daemon_nr >= TW686X_DAEMON_THRESHOLD) {
-		chip->daemon_tor++;
-		chip->daemon_nr = 0;
-	}
-
-	if (ms_diff >= TW686X_DAEMON_PERIOD) {
-		should_dropdown = (chip->daemon_tor >= TW686X_DAEMON_TOLERANCE);
-		chip->daemon_tv = tv_now;
-		chip->daemon_tor= 0;;
-		chip->daemon_nr = 0;
-	}
-
-	if (!should_dropdown) {
-		for (i=0; i<chip->vid_count; i++) {
-			dev = chip->vid_dev[i];
-			if (dma_error&TW6864_R_DMA_VINT_FIFO(i))
-			{}
-//				tw686x_video_restart( dev, false );
-        	}
-	} else {
-		for (i=0; i<chip->vid_count; i++) {
-			dev = chip->vid_dev[i];
-			if (dev->framerate > TW686X_DAEMON_MIN) {
-				dev->framerate--;
-//				tw686x_video_restart( dev, true );
-			}
-			else if (dma_error&TW6864_R_DMA_VINT_FIFO(i)) {
-//				tw686x_video_restart( dev, false );
-			}
-		}
-	}
-	printk(KERN_ERR "in video daemon");
-
-	return 0;
-}
-*/
 
 /* ----------------------------------------------------------- */
 
