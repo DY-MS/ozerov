@@ -225,7 +225,8 @@ static int tw686x_setup(struct tw686x_chip *chip)
 	/* init hardware */
 	tw686x_reset(chip);
 	chip->aud_count = chip->vid_count;
-
+	init_waitqueue_head(&chip->ring_thread_wait);
+	atomic_set(&chip->video_users, 0);
 	for (i=0; i<chip->vid_count; i++) {
 		vdev = kzalloc(sizeof(struct tw686x_vdev), GFP_KERNEL);
 		if (vdev == NULL)

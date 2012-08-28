@@ -139,62 +139,72 @@ static struct tw686x_fmt *format_by_fourcc(unsigned int fourcc)
 }
 
 static void tw6869_set_vb(struct tw686x_vdev *dev, int pb,
-                               struct videobuf_buffer *vb, int return_vb)
+                          struct videobuf_buffer *vb, int return_vb)
 {
+	/* this function should be called with spin_lock */
         struct tw686x_fh *fh = dev->fh;
 
-/*
-        if (return_vb) {
-                printk(KERN_ERR "HERE IN PROBLEM");
-                list_for_each_entry(vb, &fh->vidq_active, queue) {
-			list_del(&vb->queue);
-                        vb->state = VIDEOBUF_DONE;
-                        printk(KERN_ERR "HERE IN PROBLEM2");
-                        do_gettimeofday(&vb->ts);
-                        wake_up(&vb->done);
-                }
-        }
-*/
-	printk(KERN_ERR "before set vb");
         tw686x_dev_set_dmabuf(dev, pb, vb);
-	printk(KERN_ERR "vb->queue = %X, &fh->vidq_active = %X", vb->queue, &fh->vidq_active);
+//	printk(KERN_ERR "vb->queue = %X, &fh->vidq_active = %X", vb->queue, &fh->vidq_active);
         list_add_tail(&vb->queue, &fh->vidq_active);
         return;
 }
 
 static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 {
-        struct tw686x_fh *fh = dev->fh;
-        struct videobuf_buffer *vb;
+	struct tw686x_fh *fh = dev->fh;
+	struct videobuf_buffer *vb;
+	unsigned long flags = 0;
 
-        printk(KERN_ERR "in buffer activate");
-        spin_lock(&fh->slock);
-        if (list_empty(&fh->vidq_queued))
-                return;
-        vb = list_first_entry(&fh->vidq_queued, struct videobuf_buffer, queue);
-        list_del(&vb->queue);
-        vb->state = VIDEOBUF_ACTIVE;
-        tw6869_set_vb(dev, pb, vb, true);
-        dev->vb_count--;
-        if (dev->vb_count == 0) {
-                tw686x_dev_run(dev, false);
-                dev->dma_started = false;
-                printk(KERN_ERR "stop DMA");
-        }
+        printk(KERN_ERR "in buffer activate BEFORE SPINLOCK");
+	spin_lock_irqsave(&fh->slock, flags);
+	if (list_empty(&fh->vidq_queued)) {
+		spin_unlock_irqrestore(&fh->slock, flags);
+		printk(KERN_ERR "in buffer activate LIST IS EMPTY");
+		return;
+	}
+	vb = list_first_entry(&fh->vidq_queued, struct videobuf_buffer, queue);
+	printk(KERN_ERR "in buffer activate get first vb");
+	list_del(&vb->queue);
+	vb->state = VIDEOBUF_ACTIVE;
         spin_unlock(&fh->slock);
-
+	tw6869_set_vb(dev, pb, vb, true);
+	printk(KERN_ERR "in buffer activate AFTER SPINLOCK");
+	dev->vb_count--;
+	if (dev->vb_count == 0) {
+		tw686x_dev_run(dev, false);
+		dev->dma_started = false;
+		printk(KERN_ERR "stop DMA");
+	}
+//	spin_unlock(&fh->slock);
+	return;
 }
 
-static void tw6869_handle_ring(struct tw686x_fh *fh)
+static void tw6869_handle_ring(struct tw686x_chip *chip)
 {
+	struct tw686x_vdev *dev;
+	struct tw686x_fh *fh;
 	struct videobuf_buffer *vb;
-	return;
+	unsigned long flags = 0;
+	int i=0;
 
-	printk(KERN_ERR "in ring handle");
-	list_for_each_entry(vb, &fh->vidq_active, queue) {
+	for (i=0; i<chip->vid_count; i++) {
+		if (!chip->vid_dev[i]->dma_started)
+			continue;
+		dev = chip->vid_dev[i];
+		fh = dev->fh;
+		printk(KERN_ERR "in handle ring BEFORE LOCK");
+		spin_lock_irqsave(&fh->slock, flags);
+		if (list_empty(&fh->vidq_active)) {
+			spin_unlock_irqrestore(&fh->slock, flags);
+			continue;
+		}
+		vb = list_first_entry(&fh->vidq_active,
+                                      struct videobuf_buffer, queue);
 		list_del(&vb->queue);
-		vb->state = VIDEOBUF_DONE;
-		printk(KERN_ERR "HERE IN PROBLEM2");
+                vb->state = VIDEOBUF_DONE;
+                spin_unlock_irqrestore(&fh->slock, flags);
+		printk(KERN_ERR "in handle ring AFTER LOCK");
 		do_gettimeofday(&vb->ts);
 		wake_up(&vb->done);
 	}
@@ -204,23 +214,22 @@ static void tw6869_handle_ring(struct tw686x_fh *fh)
 
 static int tw6869_ring_thread(void *data)
 {
-        struct tw686x_fh *fh = data;
-        struct tw686x_vdev *dev = fh->dev;
-        DECLARE_WAITQUEUE(wait, current);
+        struct tw686x_chip *chip = data;
+//        DECLARE_WAITQUEUE(wait, current);
 
-        set_freezable();
-        add_wait_queue(&dev->ring_thread_wait, &wait);
+//        set_freezable();
+//        add_wait_queue(&chip->ring_thread_wait, &wait);
 
         for (;;) {
                 long timeout = schedule_timeout_interruptible(HZ);
                 if (timeout == -ERESTARTSYS || kthread_should_stop())
                         break;
                 printk(KERN_ERR "in ring thread IN FOR");
-                tw6869_handle_ring(fh);
-                try_to_freeze();
+                tw6869_handle_ring(chip);
+//                try_to_freeze();
         }
 
-        remove_wait_queue(&dev->ring_thread_wait, &wait);
+//        remove_wait_queue(&chip->ring_thread_wait, &wait);
         printk(KERN_ERR "in ring thread END");
 
         return 0;
@@ -228,37 +237,31 @@ static int tw6869_ring_thread(void *data)
 
 
 
-static int tw6869_ring_start(struct tw686x_fh *fh)
+static int tw6869_ring_start(struct tw686x_chip *chip)
 {
         int err = 0;
-        struct tw686x_vdev *dev = fh->dev;
 
-        printk(KERN_ERR "in ring start channel %d", dev->channel_id);
-        if (atomic_inc_return(&dev->video_users) > 1)
+        if (atomic_inc_return(&chip->video_users) > 1)
                 return 0;
 
-	printk(KERN_ERR "starting ring fo channel %d", dev->channel_id);
-        fh->ring_thread = kthread_run(tw6869_ring_thread, fh,
-                                        "ring_video%d", fh->dev->channel_id);
-	printk(KERN_ERR "thread started channel %d", dev->channel_id);
-        if (IS_ERR(fh->ring_thread)) {
-                err = PTR_ERR(fh->ring_thread);
-                fh->ring_thread = NULL;
+	printk(KERN_ERR "starting ring");
+        chip->ring_thread = kthread_run(tw6869_ring_thread, chip, "ring_video");
+        if (IS_ERR(chip->ring_thread)) {
+                err = PTR_ERR(chip->ring_thread);
+                chip->ring_thread = NULL;
         }
         return err;
 }
 
 
-static void tw6869_ring_stop(struct tw686x_fh *fh)
+static void tw6869_ring_stop(struct tw686x_chip *chip)
 {
-        struct tw686x_vdev *dev = fh->dev;
-
-        if (atomic_dec_return(&dev->video_users) > 0)
+        if (atomic_dec_return(&chip->video_users) > 0)
                 return;
 
-        if (fh->ring_thread) {
-                kthread_stop(fh->ring_thread);
-                fh->ring_thread = NULL;
+        if (chip->ring_thread) {
+                kthread_stop(chip->ring_thread);
+                chip->ring_thread = NULL;
         }
 }
 
@@ -720,8 +723,9 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 {
         struct tw686x_fh *fh = vq->priv_data;
         struct tw686x_vdev *dev = fh->dev;
+	unsigned long flags = 0;
 
-        spin_lock(&fh->slock);
+        spin_lock_irqsave(&fh->slock, flags);
         printk(KERN_ERR "in buffer queue, vb_count = %d", dev->vb_count);
         dev->vb_count++;
         vb->state = VIDEOBUF_QUEUED;
@@ -737,7 +741,7 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
         } else {
                 list_add_tail(&vb->queue, &fh->vidq_queued);
         }
-        spin_unlock(&fh->slock);
+        spin_unlock_irqrestore(&fh->slock, flags);
 }
 
 static struct videobuf_queue_ops tw686x_video_qops = {
@@ -789,9 +793,8 @@ static int video_open(struct file *file)
 	dev->fh = fh;
 	dev->vb_count = 0;
 	dev->dma_started = 0;
-	atomic_set(&dev->video_users, 0);
 
-        err = tw6869_ring_start(fh);
+        err = tw6869_ring_start(chip);
         if (err) {
                 printk(KERN_ERR "ALLOCATION PROBLEM !!!!!!!!!!!!");
                 kfree(fh);
@@ -918,6 +921,7 @@ static int video_release(struct inode *inode, struct file *file)
 {
 	struct tw686x_fh *fh = file->private_data;
 	struct tw686x_vdev *dev = fh->dev;
+	struct tw686x_chip *chip = dev->chip;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
@@ -933,12 +937,12 @@ static int video_release(struct inode *inode, struct file *file)
 		buffer_release(&fh->vidq, fh->vidq.read_buf);
 		kfree(fh->vidq.read_buf);
 	}
-	tw6869_ring_stop(fh);
 
 	videobuf_mmap_free(&fh->vidq);
 	file->private_data = NULL;
 	kfree(fh);
-        printk(KERN_ERR "video %d, in video release", dev->channel_id);
+	tw6869_ring_stop(chip);
+//        printk(KERN_ERR "video %d, in video release", dev->channel_id);
 
 	return 0;
 }
@@ -1652,10 +1656,12 @@ int tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_status)
         tw_read(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_P_0, dev->channel_id)) :
         tw_read(TW6864_R_BDMA(TW6864_R_BDMA_ADDR_B_0, dev->channel_id)));
 */
+	struct tw686x_chip *chip = dev->chip;
 
 	printk(KERN_ERR "IN VIDEO IRQ");
         tw6869_activate_vb(dev, (pb_status >> dev->channel_id) & 1);
-	wake_up_interruptible_all(&dev->ring_thread_wait);
+	printk(KERN_ERR "trying to wake up");
+	wake_up_interruptible_all(&chip->ring_thread_wait);
 	
 	return 0;
 /*
@@ -1769,17 +1775,9 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 	dvprintk(1, dev, "%s()\n", __func__);
 
 	mutex_init(&dev->lock);
-        init_waitqueue_head(&dev->ring_thread_wait);
-
 	/* init video dma queues */
         INIT_LIST_HEAD(&dev->video_q.active);
         INIT_LIST_HEAD(&dev->video_q.queued);
-//	dev->video_q.timeout.function = tw686x_buffer_timeout;
-//	dev->video_q.timeout.data = (unsigned long)dev;
-//	init_timer(&dev->video_q.timeout);
-//	dev->tm_restart.function = tw686x_video_restart_timeout;
-//	dev->tm_restart.data = (unsigned long)dev;
-//	init_timer(&dev->tm_restart);
 
 	// set default video params
 	dev->tvnorm = TW686X_DEFAULT_STANDARD;
