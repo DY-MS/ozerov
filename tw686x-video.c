@@ -167,7 +167,7 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 	printk(KERN_ERR "in buffer activate get first vb");
 	list_del(&vb->queue);
 	vb->state = VIDEOBUF_ACTIVE;
-        spin_unlock(&fh->slock);
+//        spin_unlock(&fh->slock);
 	tw6869_set_vb(dev, pb, vb, true);
 	printk(KERN_ERR "in buffer activate AFTER SPINLOCK");
 	dev->vb_count--;
@@ -176,7 +176,7 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 		dev->dma_started = false;
 		printk(KERN_ERR "stop DMA");
 	}
-//	spin_unlock(&fh->slock);
+	spin_unlock_irqrestore(&fh->slock, flags);
 	return;
 }
 
@@ -215,10 +215,10 @@ static void tw6869_handle_ring(struct tw686x_chip *chip)
 static int tw6869_ring_thread(void *data)
 {
         struct tw686x_chip *chip = data;
-//        DECLARE_WAITQUEUE(wait, current);
+        DECLARE_WAITQUEUE(wait, current);
 
-//        set_freezable();
-//        add_wait_queue(&chip->ring_thread_wait, &wait);
+        set_freezable();
+        add_wait_queue(&chip->ring_thread_wait, &wait);
 
         for (;;) {
                 long timeout = schedule_timeout_interruptible(HZ);
@@ -226,10 +226,10 @@ static int tw6869_ring_thread(void *data)
                         break;
                 printk(KERN_ERR "in ring thread IN FOR");
                 tw6869_handle_ring(chip);
-//                try_to_freeze();
+                try_to_freeze();
         }
 
-//        remove_wait_queue(&chip->ring_thread_wait, &wait);
+        remove_wait_queue(&chip->ring_thread_wait, &wait);
         printk(KERN_ERR "in ring thread END");
 
         return 0;
@@ -792,7 +792,7 @@ static int video_open(struct file *file)
 
 	dev->fh = fh;
 	dev->vb_count = 0;
-	dev->dma_started = 0;
+	dev->dma_started = false;
 
         err = tw6869_ring_start(chip);
         if (err) {
@@ -933,15 +933,18 @@ static int video_release(struct inode *inode, struct file *file)
 		videobuf_streamoff(&fh->vidq);
 	}
 
+	// rewrite ????????
+	dev->dma_started = false;
+	tw686x_dev_run(dev, false);
 	if (fh->vidq.read_buf) {
 		buffer_release(&fh->vidq, fh->vidq.read_buf);
 		kfree(fh->vidq.read_buf);
 	}
+        tw6869_ring_stop(chip);
 
 	videobuf_mmap_free(&fh->vidq);
 	file->private_data = NULL;
 	kfree(fh);
-	tw6869_ring_stop(chip);
 //        printk(KERN_ERR "video %d, in video release", dev->channel_id);
 
 	return 0;
