@@ -44,7 +44,7 @@ void tw686x_dev_run(struct tw686x_vdev *dev, bool b_run);
 void tw686x_dev_set_dma(struct tw686x_vdev *dev, int width, int height, int linewidth);
 int  tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf, struct videobuf_buffer *vb);
 void tw686x_dev_set_pbdesc(struct tw686x_vdev *dev);
-int  tw686x_dev_set_dmadesc(struct tw686x_vdev *dev, int nbuf, struct tw686x_buf *buf);
+//int  tw686x_dev_set_dmadesc(struct tw686x_vdev *dev, int nbuf, struct tw686x_buf *buf);
 
 bool tw686x_dev_enable_gpiooutput(struct tw686x_chip *chip, bool enable, int gpio, int bits);
 bool tw686x_dev_set_gpiobits(struct tw686x_chip *chip, int gpio, int bits, u32* value);

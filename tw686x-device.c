@@ -986,6 +986,7 @@ int tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf,
 
 #define DMA_STATUS_HOST_READY			1
 
+/*
 int tw686x_dev_set_dmadesc(struct tw686x_vdev *dev, int nbuf,
 			   struct tw686x_buf *buf)
 {
@@ -1068,6 +1069,7 @@ int tw686x_dev_set_dmadesc(struct tw686x_vdev *dev, int nbuf,
 
     return 0;
 }
+*/
 
 //-------------------------------------------------------------------
 // 允许GPIO输出

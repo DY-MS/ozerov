@@ -194,11 +194,12 @@ struct tw686x_fh {
 };
 
 /* buffer for one video frame */
+/*
 struct tw686x_buf {
-	/* common v4l buffer stuff -- must be first */
+	// common v4l buffer stuff -- must be first //
 	struct videobuf_buffer     vb;
 
-	/* tw686x specific */
+	// tw686x specific //
 	struct tw686x_fmt*         fmt;
 	struct list_head           active;
 
@@ -206,17 +207,20 @@ struct tw686x_buf {
 	int                        sg_bytes_pb;
 	struct scatterlist         *sg;
 	int                        sg_offset;
-	int                        sg_ofo;      /*one p/b buffer for one frame*/
+	int                        sg_ofo;      //one p/b buffer for one frame
 
 	int (*activate)(struct tw686x_vdev *dev, struct tw686x_buf *buf,
                     int dma_pb, bool queued);
 };
+*/
 
+/*
 struct tw686x_dmaqueue {
 	struct list_head           active;
 	struct list_head           queued;
 	struct timer_list          timeout;
 };
+*/
 
 /* buffer for dma */
 struct tw686x_dmabuf {
@@ -285,7 +289,6 @@ struct tw686x_vdev {
 	/* various device info */
 	unsigned int               resources;
 	struct video_device        *video_dev;
-	struct tw686x_dmaqueue     video_q;
 	struct tw686x_dmabuf       dma_vb[TW686X_BUFFER_COUNT];
 	struct tw686x_dmabuf       dma_desc[TW686X_DMA_DESC_NUM];
 	struct timer_list          tm_restart;
