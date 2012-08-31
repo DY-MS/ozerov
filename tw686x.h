@@ -246,6 +246,7 @@ struct tw686x_chip {
 	atomic_t               	 video_users;
         wait_queue_head_t       ring_thread_wait;
         struct task_struct      *ring_thread;
+	struct mutex		ring_lock;
 
 	/* pci i/o */
 	char                       name[32];

@@ -165,6 +165,7 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 	vb->state = VIDEOBUF_ACTIVE;
 	tw6869_set_vb(dev, pb, vb, true);
 	dev->vb_count--;
+/*
 	if (dev->vb_count == 0) {
 		spin_lock(&dev->chip->devrun_slock);
 		printk(KERN_ERR "empty buffer_queue, stopping DMA, channel %d", dev->channel_id);
@@ -172,6 +173,7 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 		tw686x_dev_run(dev, false);
 		spin_unlock(&dev->chip->devrun_slock);
 	}
+*/
 	spin_unlock_irqrestore(&fh->slock, flags);
 	return;
 }
@@ -507,12 +509,14 @@ static int video_open(struct file *file)
 	dev->vb_count = 0;
 	dev->dma_started = false;
 
+        mutex_lock(&chip->ring_lock);
         err = tw6869_ring_start(chip);
         if (err) {
                 printk(KERN_ERR "failed to start ring thread");
                 kfree(fh);
                 return err;
         }
+	mutex_unlock(&chip->ring_lock);
 
 	fh->type = type;
 	fh->width = dev->width;
@@ -612,7 +616,9 @@ static int video_release(struct inode *inode, struct file *file)
 		buffer_release(&fh->vidq, fh->vidq.read_buf);
 		kfree(fh->vidq.read_buf);
 	}
+	mutex_lock(&chip->ring_lock);
         tw6869_ring_stop(chip);
+	mutex_unlock(&chip->ring_lock);
 
 	videobuf_mmap_free(&fh->vidq);
 	file->private_data = NULL;

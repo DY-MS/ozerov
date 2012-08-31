@@ -1,5 +1,5 @@
 #!/bin/bash
-cd /root/mod_tw6869 &&
+cd /root/mod_tw6869_copy &&
 make &&
 make install &&
 modprobe -r tw6869 &&
