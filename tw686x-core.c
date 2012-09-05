@@ -277,7 +277,6 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	u32 dma_status, pb_status, dma_error, dma_cmd;
 
 
-	spin_lock(&chip->slock);
 	dma_status = tw_read(TW6864_R_DMA_INT_STATUS);
 	pb_status = tw_read(TW6864_R_DMA_PB_STATUS);
 	dma_error = tw_read(TW6864_R_DMA_INT_ERROR);
@@ -286,6 +285,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 
 	if ((dma_cmd & TW6864_R_DMA_CMD_RESETALL) && (dma_status || 
                                                       dma_error)) {
+	        spin_lock(&chip->slock);
 		for (i=0; i<chip->vid_count; i++) {
 			if (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i)) {
 // || (dma_error & TW6864_R_DMA_VINT_FIFO(i)) ) {
@@ -321,8 +321,8 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 		}
 
 		handled = 1;
+		spin_unlock(&chip->slock);
 	}
-	spin_unlock(&chip->slock);
 //    printk(KERN_ERR "exit irq; dma status = %x", tw_read(TW6864_R_DMA_INT_STATUS));
 
 	return IRQ_RETVAL(handled);
