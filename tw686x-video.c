@@ -139,7 +139,7 @@ static struct tw686x_fmt *format_by_fourcc(unsigned int fourcc)
 }
 
 static void tw6869_set_vb(struct tw686x_vdev *dev, int pb,
-                          struct videobuf_buffer *vb, int return_vb)
+                          struct videobuf_buffer *vb)
 {
 	/* this function should be called with spin_lock_irqsave */
         struct tw686x_fh *fh = dev->fh;
@@ -163,17 +163,8 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 	vb = list_first_entry(&fh->vidq_queued, struct videobuf_buffer, queue);
 	list_del(&vb->queue);
 	vb->state = VIDEOBUF_ACTIVE;
-	tw6869_set_vb(dev, pb, vb, true);
+	tw6869_set_vb(dev, pb, vb);
 	dev->vb_count--;
-/*
-	if (dev->vb_count == 0) {
-		spin_lock(&dev->chip->devrun_slock);
-		printk(KERN_ERR "empty buffer_queue, stopping DMA, channel %d", dev->channel_id);
-		dev->dma_started = false;
-		tw686x_dev_run(dev, false);
-		spin_unlock(&dev->chip->devrun_slock);
-	}
-*/
 	spin_unlock_irqrestore(&fh->slock, flags);
 	return;
 }
@@ -446,9 +437,9 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
         if (!dev->dma_started) {
                 vb->state = VIDEOBUF_ACTIVE;
                 if (dev->vb_count == 0)
-                        tw6869_set_vb(dev, 0, vb, false);
+                        tw6869_set_vb(dev, 0, vb);
                 if (dev->vb_count == 1)
-                        tw6869_set_vb(dev, 1, vb, false);
+                        tw6869_set_vb(dev, 1, vb);
 			spin_lock(&dev->chip->devrun_slock);
 			dev->dma_started = true;
 			tw686x_dev_run(dev, true);
@@ -644,8 +635,8 @@ static int video_mmap(struct file *file, struct vm_area_struct *vma)
 static int vidioc_g_fmt_vid_cap(struct file *file, void *priv,
 				struct v4l2_format *f)
 {
-	struct tw686x_fh *fh   = priv;
-	struct tw686x_vdev *dev= fh->dev;
+	struct tw686x_fh *fh = priv;
+	struct tw686x_vdev *dev = fh->dev;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
 
@@ -880,12 +871,6 @@ static int vidioc_streamon(struct file *file, void *priv,
 	if (unlikely(!res_get(dev, fh, RESOURCE_VIDEO)))
 		return -EBUSY;
 
-//	dev->pb_curr = 0;
-//	dev->pb_next = 0;
-//	dev->dma_started = false;
-//	dev->chip->daemon_nr = 0;
-//	dev->chip->daemon_tor= 0;
-//	do_gettimeofday(&dev->chip->daemon_tv);
 	if (dev->framerate == 0)
 		dev->framerate = TW686X_MAX_FRAMERATE(dev->tvnorm);
 
@@ -911,7 +896,7 @@ static int vidioc_streamoff(struct file *file, void *priv, enum v4l2_buf_type i)
 	if (IS_TW686X_DMA_MODE_BLOCK && !fh->vidq.streaming)
 		return 0;
 
-	return  videobuf_streamoff(&fh->vidq);
+	return videobuf_streamoff(&fh->vidq);
 }
 
 static int vidioc_g_std(struct file *file, void *priv, v4l2_std_id *tvnorms)
@@ -1415,5 +1400,5 @@ void tw686x_video_unregister(struct tw686x_vdev *dev)
 			video_device_release(dev->video_dev);
 		dev->video_dev = NULL;
 	}
-        printk(KERN_ERR "in video unregister");
+        printk(KERN_ERR "in video unregister, good driver");
 }

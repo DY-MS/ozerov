@@ -183,6 +183,7 @@ static int tw686x_setup(struct tw686x_chip *chip)
 	init_waitqueue_head(&chip->ring_thread_wait);
 	atomic_set(&chip->video_users, 0);
 	spin_lock_init(&chip->devrun_slock);
+	mutex_init(&chip->ring_lock);
 	for (i=0; i<chip->vid_count; i++) {
 		vdev = kzalloc(sizeof(struct tw686x_vdev), GFP_KERNEL);
 		if (vdev == NULL)
