@@ -190,8 +190,8 @@ static void tw6869_handle_ring(struct tw686x_chip *chip)
 		vb = list_first_entry(&fh->vidq_active,
                                       struct videobuf_buffer, queue);
 		list_del(&vb->queue);
-                vb->state = VIDEOBUF_DONE;
                 spin_unlock_irqrestore(&fh->slock, flags);
+                vb->state = VIDEOBUF_DONE;
 		do_gettimeofday(&vb->ts);
 		wake_up(&vb->done);
 	}
