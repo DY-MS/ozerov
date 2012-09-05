@@ -294,10 +294,13 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 				tw686x_video_irq(vdev, dma_status, pb_status);
 			} else if (dma_error & TW6864_R_DMA_VINT_FIFO(i)) {
 					printk(KERN_ERR "in video irq ERROR;"
-					       "channel %d, dma_error %X",
-					       i, dma_error);
+					       "chip %d, channel %d, dma_error %X",
+					       chip->nr, i, dma_error);
 					vdev = chip->vid_dev[i];
+		                        spin_lock(&chip->devrun_slock);
 					tw686x_dev_run(vdev, false);
+					tw686x_dev_run(vdev, true);
+					spin_unlock(&chip->devrun_slock);
 					//dvprintk(0, vdev, "irq %x %x\n", dma_status, dma_error);
 			}
 		}
