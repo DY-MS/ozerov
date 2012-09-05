@@ -162,10 +162,10 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 	}
 	vb = list_first_entry(&fh->vidq_queued, struct videobuf_buffer, queue);
 	list_del(&vb->queue);
+        spin_unlock_irqrestore(&fh->slock, flags);
 	vb->state = VIDEOBUF_ACTIVE;
 	tw6869_set_vb(dev, pb, vb);
 	dev->vb_count--;
-	spin_unlock_irqrestore(&fh->slock, flags);
 	return;
 }
 
