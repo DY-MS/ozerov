@@ -315,7 +315,17 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 			dprintk(0, chip, "irq timeout %x %x %x\n",
 				dma_status, dma_error, dma_cmd);
 			//DMA time out
+			spin_lock(&chip->devrun_slock);
+			tw_write(TW6864_R_DMA_CHANNEL_ENABLE, 0);
+			tw_write(TW6864_R_DMA_CMD, 0);
 			tw686x_dev_setdma(chip, 0);
+			for (i=0; i<chip->vid_count; i++) {
+				vdev = chip->vid_dev[i];
+				if (vdev->dma_started)
+					tw686x_dev_run(vdev, true);
+			}
+			spin_unlock(&chip->devrun_slock);
+					
 //			tw686x_video_resetdma(chip, dma_cmd);
 			//tw686x_alsa_resetdma(chip, dma_cmd);
 		}
