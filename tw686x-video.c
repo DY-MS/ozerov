@@ -436,14 +436,15 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
         vb->state = VIDEOBUF_QUEUED;
         if (!dev->dma_started) {
                 vb->state = VIDEOBUF_ACTIVE;
-                if (dev->vb_count == 0)
-                        tw6869_set_vb(dev, 0, vb);
                 if (dev->vb_count == 1)
+                        tw6869_set_vb(dev, 0, vb);
+                if (dev->vb_count == 2) {
                         tw6869_set_vb(dev, 1, vb);
 			spin_lock(&dev->chip->devrun_slock);
 			dev->dma_started = true;
 			tw686x_dev_run(dev, true);
 			spin_unlock(&dev->chip->devrun_slock);
+		}
         } else {
                 list_add_tail(&vb->queue, &fh->vidq_queued);
         }

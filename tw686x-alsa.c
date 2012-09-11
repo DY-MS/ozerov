@@ -133,11 +133,13 @@ static int snd_card_tw686x_capture_trigger(struct snd_pcm_substream * substream,
 		/* start dma */
 		printk(KERN_ERR "channel %d: in trigger start", substream->number);
 		tw686x_dev_run_audio(dev, true, substream->number);
+		dev->dma_started |= (1 << substream->number);
 		break;
 	case SNDRV_PCM_TRIGGER_STOP:
 		/* stop dma */
 		printk(KERN_ERR "channel %d: in trigger stop", substream->number);
 		tw686x_dev_run_audio(dev, false, substream->number);
+		dev->dma_started &= ~(1 << substream->number);
 		break;
 	default:
 		err = -EINVAL;

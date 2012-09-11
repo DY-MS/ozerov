@@ -338,6 +338,7 @@ struct tw686x_adev {
 	unsigned int               blocks;
 	unsigned int               blksize;
 	unsigned int               bufsize;
+	int			dma_started;
 //	struct videobuf_dmabuf     dma;
 //	unsigned int               read_offset;
 //	struct snd_pcm_substream   *substream;

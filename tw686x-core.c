@@ -275,6 +275,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	int handled = 0;
 	int i;
 	u32 dma_status, pb_status, dma_error, dma_cmd;
+	bool reseted = false;
 
 
         spin_lock(&chip->slock);
@@ -287,22 +288,26 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	if ((dma_cmd & TW6864_R_DMA_CMD_RESETALL) && (dma_status || 
                                                       dma_error)) {
 //	        spin_lock(&chip->slock);
+		if (dma_error & (0xFF << 24)) {
+			 printk(KERN_ERR "in video irq ERROR;"
+                                         "chip %d, channel %d, dma_error %X",
+                                          chip->nr, i, dma_error);
+			spin_lock(&chip->devrun_slock);
+			tw_write(TW6864_R_SYS_SOFT_RST, 0x0F);
+			tw_write(TW6864_R_DMA_CMD, 0);
+			reseted = true;
+			spin_unlock(&chip->devrun_slock);
+		}
 		for (i=0; i<chip->vid_count; i++) {
 			if (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i)) {
-// || (dma_error & TW6864_R_DMA_VINT_FIFO(i)) ) {
-//                                printk(KERN_ERR "irq for channel %d", i);
 				vdev = chip->vid_dev[i];
 				tw686x_video_irq(vdev, dma_status, pb_status);
-			} else if (dma_error & TW6864_R_DMA_VINT_FIFO(i)) {
-					printk(KERN_ERR "in video irq ERROR;"
-					       "chip %d, channel %d, dma_error %X",
-					       chip->nr, i, dma_error);
-					vdev = chip->vid_dev[i];
-		                        spin_lock(&chip->devrun_slock);
-					tw686x_dev_run(vdev, false);
-					tw686x_dev_run(vdev, true);
-					spin_unlock(&chip->devrun_slock);
-					//dvprintk(0, vdev, "irq %x %x\n", dma_status, dma_error);
+			}
+			vdev = chip->vid_dev[i];
+			if (reseted && vdev->dma_started) {
+	                        spin_lock(&chip->devrun_slock);
+				tw686x_dev_run(vdev, true);
+				spin_unlock(&chip->devrun_slock);
 			}
 		}
 		for (i=0; i<chip->aud_count; i++) {
@@ -310,23 +315,17 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 			if (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i +
                                          TW686X_AUDIO_BEGIN))
 				tw686x_alsa_irq(adev, dma_status, pb_status, i);
+			if (reseted && (adev->dma_started & (1<<i))) {
+                                spin_lock(&chip->devrun_slock);
+                                tw686x_dev_run_audio(adev, true, i);
+                                spin_unlock(&chip->devrun_slock);
+			}
 		}
 
 		if (dma_status & TW6864_R_DMA_INT_STATUS_TOUT) {
 			dprintk(0, chip, "irq timeout %x %x %x\n",
 				dma_status, dma_error, dma_cmd);
 			//DMA time out
-			spin_lock(&chip->devrun_slock);
-			tw_write(TW6864_R_DMA_CHANNEL_ENABLE, 0);
-			tw_write(TW6864_R_DMA_CMD, 0);
-			tw686x_dev_setdma(chip, 0);
-			for (i=0; i<chip->vid_count; i++) {
-				vdev = chip->vid_dev[i];
-				if (vdev->dma_started)
-					tw686x_dev_run(vdev, true);
-			}
-			spin_unlock(&chip->devrun_slock);
-					
 //			tw686x_video_resetdma(chip, dma_cmd);
 			//tw686x_alsa_resetdma(chip, dma_cmd);
 		}
