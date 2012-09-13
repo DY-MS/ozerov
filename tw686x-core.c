@@ -289,9 +289,9 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
                                                       dma_error)) {
 //	        spin_lock(&chip->slock);
 		if (dma_error & (0xFF << 24)) {
-			 printk(KERN_ERR "in video irq ERROR;"
-                                         "chip %d, channel %d, dma_error %X",
-                                          chip->nr, i, dma_error);
+			 printk(KERN_ERR "tw6869 dma error: "
+                                         "chip %d, dma_error %X",
+                                          chip->nr, dma_error);
 			spin_lock(&chip->devrun_slock);
 			tw_write(TW6864_R_SYS_SOFT_RST, 0x0F);
 			tw_write(TW6864_R_DMA_CMD, 0);
