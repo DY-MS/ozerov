@@ -323,8 +323,9 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 		}
 
 		if (dma_status & TW6864_R_DMA_INT_STATUS_TOUT) {
-			dprintk(0, chip, "irq timeout %x %x %x\n",
-				dma_status, dma_error, dma_cmd);
+			printk(KERN_ERR "irq timeout, chip %d, dma_status %X, "
+					"dma_error %X, dma_cmd %X", chip->nr,
+					dma_status, dma_error, dma_cmd);
 			//DMA time out
 //			tw686x_video_resetdma(chip, dma_cmd);
 			//tw686x_alsa_resetdma(chip, dma_cmd);

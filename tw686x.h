@@ -159,6 +159,7 @@ extern unsigned int tw686x_debug;
 #define TW686X_AUDIO_BITS		16
 #define TW686X_MAX_AUDIO_BUFFER		(TW686X_MAX_PERIOD_BYTES * AUDIO_PERIODS_MAX)
 #define TW686X_AUDIO_RATES		{8000, 16000, 32000, 48000}
+#define WAIT_LAST_VB_TIME		3
 
 struct tw686x_fmt {
 	char  *name;
@@ -180,6 +181,8 @@ struct tw686x_fh {
         spinlock_t                 slock;
 	struct list_head           vidq_active;
         struct list_head           vidq_queued;
+	struct videobuf_buffer	   *active_vb;
+        struct videobuf_buffer     *next_vb;
 	
 
 	/* video capture */
@@ -320,7 +323,8 @@ struct tw686x_vdev {
         int                        ctl_hue;
         int                        ctl_saturation;
 
-	int		vb_count;
+	int			vb_count;
+	struct timeval 		stop_time;
 };
 
 /* dmasound dsp status */
