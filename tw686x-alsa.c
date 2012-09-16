@@ -97,7 +97,7 @@ void tw686x_alsa_irq(struct tw686x_adev *dev, u32 dma_status, u32 pb_status, int
 		    && ss->number == ch)
 			break;
 	if (ss == NULL) {
-		printk(KERN_ERR "problem: wrong irq for channel %d", ch);
+		printk(KERN_ERR "problem: wrong irq for channel %d, chip %d", ch, dev->chip->nr);
 		return;
 	}
 
@@ -428,8 +428,9 @@ int tw686x_alsa_create(struct tw686x_adev *dev, unsigned int tw686x_audio_rate)
 	dev->bufsize = dev->blocks * dev->blksize;
 	dev->rate = tw686x_audio_rate;
 	dev->bits = TW686X_AUDIO_BITS;
-	printk(KERN_ERR "in alsa hw params: first run: periods-%d, period_size (blksize)-%d, bufsize-%d, rate-%d, bits-%d",
-                             dev->blocks, dev->blksize, dev->bufsize, dev->rate, dev->bits);
+	dev->dma_started = 0;
+//	printk(KERN_ERR "in alsa hw params: first run: periods-%d, period_size (blksize)-%d, bufsize-%d, rate-%d, bits-%d",
+//                             dev->blocks, dev->blksize, dev->bufsize, dev->rate, dev->bits);
 	tw686x_dev_set_audio(dev->chip, dev->rate, dev->bits, 1, dev->blksize);
 
         err = snd_card_tw686x_pcm_init(dev);

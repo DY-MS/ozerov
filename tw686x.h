@@ -38,11 +38,12 @@
 #include <media/v4l2-device.h>
 #endif
 #include <media/videobuf-dma-sg.h>
+#include <media/videobuf-dma-contig.h>
 #include <sound/core.h>
 #include <sound/pcm.h>
-#include "videobuf-dma-contig-tw.h"
+//#include "videobuf-dma-contig-tw.h"
 
-#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 0)
+#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 1)
 #define TW6869_RESETDMA     1
 
 #include "i2c-sw.h"
@@ -133,6 +134,7 @@ extern unsigned int tw686x_debug;
 #define TW686X_AUDIO_COUNT          8
 #define TW686X_AUDIO_BEGIN          8
 #define TW686X_BUFFER_COUNT         9
+#define TW686X_MIN_BUFFER_COUNT	    5
 #define TW686X_DEFAULT_STANDARD     V4L2_STD_NTSC
 #define TW686X_DEFAULT_WIDTH        704
 #define TW686X_DEFAULT_HEIGHT       480
@@ -159,7 +161,7 @@ extern unsigned int tw686x_debug;
 #define TW686X_AUDIO_BITS		16
 #define TW686X_MAX_AUDIO_BUFFER		(TW686X_MAX_PERIOD_BYTES * AUDIO_PERIODS_MAX)
 #define TW686X_AUDIO_RATES		{8000, 16000, 32000, 48000}
-#define WAIT_LAST_VB_TIME		3
+#define TW6869_MAX_VIDEO_BUFFER		TW686X_DEFAULT_WIDTH*TW686X_DEFAULT_HEIGHT*2
 
 struct tw686x_fmt {
 	char  *name;
@@ -181,8 +183,12 @@ struct tw686x_fh {
         spinlock_t                 slock;
 	struct list_head           vidq_active;
         struct list_head           vidq_queued;
-	struct videobuf_buffer	   *active_vb;
-        struct videobuf_buffer     *next_vb;
+//	struct videobuf_buffer	   *active_vb;
+//        struct videobuf_buffer     *next_vb;
+//	struct videobuf_buffer	   *fake_vb;
+//	struct videobuf_buffer	   *dma_p;
+//	struct videobuf_buffer	   *dma_b;
+//	unsigned int		   dma_size;
 	
 
 	/* video capture */
@@ -323,8 +329,15 @@ struct tw686x_vdev {
         int                        ctl_hue;
         int                        ctl_saturation;
 
-	int			vb_count;
-	struct timeval 		stop_time;
+	unsigned int               dma_size;
+	void			   *cpu_p;
+	void			   *cpu_b;
+	dma_addr_t		   dma_p;
+	dma_addr_t		   dma_b;
+
+
+//	int			vb_count;
+//	struct timeval 		stop_time;
 };
 
 /* dmasound dsp status */

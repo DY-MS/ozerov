@@ -18,7 +18,7 @@ MODULE_INSTALLDIR = /lib/modules/`uname -r`/kernel/drivers/media/video/tw686x
 ifneq ($(KERNELRELEASE),)   # We were called by build system.
 
 tw6869-objs := tw686x-core.o tw686x-video.o tw686x-device.o \
-               tw686x-alsa.o videobuf-dma-contig-tw.o
+               tw686x-alsa.o videobuf-dma-contig.o
 
 #obj-$(CONFIG_VIDEO_TW6869) += tw6869.o
 obj-m += tw6869.o

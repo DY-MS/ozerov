@@ -34,6 +34,7 @@
 #include "tw686x.h"
 #include "tw686x-device.h"
 
+
 MODULE_DESCRIPTION("Driver for tw6864/68 based DVR cards");
 MODULE_AUTHOR("liran<jlee@techwellinc.com.cn>");
 MODULE_LICENSE("GPL");
@@ -93,12 +94,13 @@ int tw686x_dmabuf_alloc(struct tw686x_chip *chip,
 	__le32 *cpu;
 	dma_addr_t dma = 0;
 
-	if (NULL != buf->cpu && buf->size < size)
+//	printk(KERN_ERR "IN DMA BUF ALLOC size - %d", size);
+	if (buf->cpu != NULL && buf->size < size)
 		tw686x_dmabuf_free(chip,buf);
-	if (NULL == buf->cpu) {
+	if (buf->cpu == NULL) {
 		size = PAGE_ALIGN(size);
 		cpu = pci_alloc_consistent(pci, size, &dma);
-		if (NULL == cpu) {
+		if (cpu == NULL) {
 			dprintk(1, chip, "dmamem alloc failed size=%d\n", size);
 			return -ENOMEM;
 		}
@@ -275,10 +277,10 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	int handled = 0;
 	int i;
 	u32 dma_status, pb_status, dma_error, dma_cmd;
-	bool reseted = false;
+//	bool reseted = false;
 
 
-        spin_lock(&chip->slock);
+//        spin_lock(&chip->slock);
 	dma_status = tw_read(TW6864_R_DMA_INT_STATUS);
 	pb_status = tw_read(TW6864_R_DMA_PB_STATUS);
 	dma_error = tw_read(TW6864_R_DMA_INT_ERROR);
@@ -292,34 +294,35 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 			 printk(KERN_ERR "tw6869 dma error: "
                                          "chip %d, dma_error %X",
                                           chip->nr, dma_error);
-			spin_lock(&chip->devrun_slock);
-			tw_write(TW6864_R_SYS_SOFT_RST, 0x0F);
-			tw_write(TW6864_R_DMA_CMD, 0);
-			reseted = true;
-			spin_unlock(&chip->devrun_slock);
+//			spin_lock(&chip->devrun_slock);
+//			tw_write(TW6864_R_SYS_SOFT_RST, 0x0F);
+//			tw_write(TW6864_R_DMA_CMD, 0);
+//			reseted = true;
+//			spin_unlock(&chip->devrun_slock);
 		}
 		for (i=0; i<chip->vid_count; i++) {
 			if (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i)) {
 				vdev = chip->vid_dev[i];
 				tw686x_video_irq(vdev, dma_status, pb_status);
 			}
-			vdev = chip->vid_dev[i];
-			if (reseted && vdev->dma_started) {
-	                        spin_lock(&chip->devrun_slock);
-				tw686x_dev_run(vdev, true);
-				spin_unlock(&chip->devrun_slock);
-			}
+//			vdev = chip->vid_dev[i];
+//			if (reseted && vdev->dma_started) {
+//	                        spin_lock(&chip->devrun_slock);
+//				tw686x_dev_run(vdev, true);
+//				spin_unlock(&chip->devrun_slock);
+//			}
 		}
 		for (i=0; i<chip->aud_count; i++) {
 			adev = chip->aud_dev;
 			if (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i +
                                          TW686X_AUDIO_BEGIN))
 				tw686x_alsa_irq(adev, dma_status, pb_status, i);
-			if (reseted && (adev->dma_started & (1<<i))) {
-                                spin_lock(&chip->devrun_slock);
-                                tw686x_dev_run_audio(adev, true, i);
-                                spin_unlock(&chip->devrun_slock);
-			}
+//			if (reseted && (adev->dma_started & (1<<i))) {
+//				printk(KERN_ERR "alsa: dma_started - %X", adev->dma_started);
+//                               spin_lock(&chip->devrun_slock);
+//                               tw686x_dev_run_audio(adev, true, i);
+//                                spin_unlock(&chip->devrun_slock);
+//			}
 		}
 
 		if (dma_status & TW6864_R_DMA_INT_STATUS_TOUT) {
@@ -334,7 +337,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 		handled = 1;
 //		spin_unlock(&chip->slock);
 	}
-        spin_unlock(&chip->slock);
+//        spin_unlock(&chip->slock);
 
 //    printk(KERN_ERR "exit irq; dma status = %x", tw_read(TW6864_R_DMA_INT_STATUS));
 
@@ -371,6 +374,11 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 		err = -EINVAL;
 		goto fail_unreg;
 	}
+	if (dma_set_mask(&pci_dev->dev, DMA_BIT_MASK(32))) {
+		printk(KERN_ERR "tw6869: No suitable DMA available");
+		err = -EINVAL;
+                goto fail_unreg;
+	}
 
 	/* print pci info */
 	pci_read_config_byte(pci_dev, PCI_CLASS_REVISION, &pci_rev);
@@ -388,7 +396,6 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 	}
 
 //        err = pci_enable_msi(pci_dev);
-//        printk(KERN_ERR "get irq  status - %d", err);
 	err = request_irq(pci_dev->irq, tw686x_irq,
 			  IRQF_SHARED, chip->name, chip);
 	if (err < 0) {

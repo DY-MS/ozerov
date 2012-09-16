@@ -858,7 +858,6 @@ void tw686x_dev_set_dma(struct tw686x_vdev *dev, int width, int height,
 	int idx_end = (ch+1) * TW686X_DMA_DESC_UNIT - 1;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d) is4CIF=%d\n", __func__, ch, is4CIF);
-	printk(KERN_ERR "IN SET DMA");
 
 	/*
 	 * 0 -- scatter gather, 2 -- frame block mode, 3 -- field block mode
@@ -924,14 +923,15 @@ void tw686x_dev_set_dma(struct tw686x_vdev *dev, int width, int height,
 }
 
 int tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf,
-			  struct videobuf_buffer *vb)
+//			  struct videobuf_buffer *vb)
+			  dma_addr_t dma_addr)
 {
 	struct tw686x_chip *chip = dev->chip;
 	int ch = dev->channel_id;
-	dma_addr_t dma_addr = vb ? videobuf_to_dma_contig_isl(vb) : 0;
+//	dma_addr_t dma_addr = vb ? videobuf_to_dma_contig(vb) : 0;
 
 //	dvprintk(DPRT_LEVEL0, dev, "%s(n_buf=%d, buf=%d 0x%08x)\n", __func__, nbuf, vb->i, (u32)dma_addr);
-//	printk(KERN_ERR "IN DMABUF nbuf - %d, dma_addr - %X", nbuf, dma_addr);
+	printk(KERN_ERR "IN DMABUF nbuf - %d, dma_addr - %X", nbuf, dma_addr);
 
 	if (V4L2_FIELD_HAS_BOTH(dev->field)) {
 		switch (nbuf) {
