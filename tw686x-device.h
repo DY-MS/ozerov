@@ -42,7 +42,7 @@ u32  tw686x_dev_get_decoderstatus(struct tw686x_vdev *dev);
 int  tw686x_dev_get_signal(struct tw686x_vdev *dev);
 void tw686x_dev_run(struct tw686x_vdev *dev, bool b_run);
 void tw686x_dev_set_dma(struct tw686x_vdev *dev, int width, int height, int linewidth);
-int  tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf, dma_addr_t dma_addr);
+int  tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf, void *dma_addr, bool is_fakevb);
 void tw686x_dev_set_pbdesc(struct tw686x_vdev *dev);
 //int  tw686x_dev_set_dmadesc(struct tw686x_vdev *dev, int nbuf, struct tw686x_buf *buf);
 

@@ -183,12 +183,8 @@ struct tw686x_fh {
         spinlock_t                 slock;
 	struct list_head           vidq_active;
         struct list_head           vidq_queued;
-//	struct videobuf_buffer	   *active_vb;
-//        struct videobuf_buffer     *next_vb;
-//	struct videobuf_buffer	   *fake_vb;
-//	struct videobuf_buffer	   *dma_p;
-//	struct videobuf_buffer	   *dma_b;
-//	unsigned int		   dma_size;
+	struct videobuf_buffer	   *active_vb;
+        struct videobuf_buffer     *next_vb;
 	
 
 	/* video capture */
@@ -329,11 +325,8 @@ struct tw686x_vdev {
         int                        ctl_hue;
         int                        ctl_saturation;
 
-	unsigned int               dma_size;
-	void			   *cpu_p;
-	void			   *cpu_b;
-	dma_addr_t		   dma_p;
-	dma_addr_t		   dma_b;
+	void			   *fakevb_cpu;
+	dma_addr_t		   fakevb_dma;
 
 
 //	int			vb_count;

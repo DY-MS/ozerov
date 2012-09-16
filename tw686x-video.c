@@ -34,14 +34,6 @@
 #include "tw686x-reg.h"
 
 
-struct videobuf_dma_contig_memory {
-        u32 magic;
-        void *vaddr;
-        dma_addr_t dma_handle;
-        unsigned long size;
-};
-#define MAGIC_DC_MEM 0x0733ac61
-
 MODULE_DESCRIPTION("v4l2 driver module for tw686x based DVR cards");
 MODULE_AUTHOR("liran <jli11@intersil.com>");
 MODULE_LICENSE("GPL");
@@ -153,40 +145,24 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 	struct tw686x_fh *fh = dev->fh;
 	struct videobuf_buffer *vb;
 	unsigned long flags = 0;
-	unsigned long err;
 
-//        if (fh->active_vb != fh->fake_vb)
-//                list_add_tail(&fh->active_vb->queue, &fh->vidq_active);
-//	fh->active_vb = fh->next_vb;
+        if (fh->active_vb != (void *)dev->fakevb_dma)
+                list_add_tail(&fh->active_vb->queue, &fh->vidq_active);
+	fh->active_vb = fh->next_vb;
 	spin_lock_irqsave(&fh->slock, flags);
 	if (list_empty(&fh->vidq_queued)) {
 		printk(KERN_ERR "tw6869 inc queue is empty, chip %d, "
 				"channel %d", dev->chip->nr, dev->channel_id);
-//		fh->next_vb = fh->fake_vb;
-//		tw686x_dev_set_dmabuf(dev, pb, fh->fake_vb);
+		fh->next_vb = (void *)dev->fakevb_dma;
+		tw686x_dev_set_dmabuf(dev, pb, &dev->fakevb_dma, true);
 		spin_unlock_irqrestore(&fh->slock, flags);
 		return;
 	}
 	vb = list_first_entry(&fh->vidq_queued, struct videobuf_buffer, queue);
         list_del(&vb->queue);
 	vb->state = VIDEOBUF_ACTIVE;
-//	printk(KERN_ERR "copy to %X", vb->baddr);
-	if (pb == 0) {
-//		printk(KERN_ERR "pb=0, dma_p=%X", dev->dma_p);
-//		err = copy_to_user((void *)vb->baddr, dev->cpu_p, vb->size);
-	} else {
-//		printk(KERN_ERR "pb=1, dma_b=%X", dev->dma_b);
-//		err = copy_to_user((void *)vb->baddr, dev->cpu_b, vb->size);
-	}
-/*
-	if (err)
-		printk(KERN_ERR "failed buffer copy, chip %d, channel %d, size %d",
-				dev->chip->nr, dev->channel_id, err);
-	else
-		printk(KERN_ERR "SUCCESS");
-*/
-
-	list_add_tail(&vb->queue, &fh->vidq_active);
+	fh->next_vb = vb;
+	tw686x_dev_set_dmabuf(dev, pb, vb, false);
 	spin_unlock_irqrestore(&fh->slock, flags);
 	return;
 }
@@ -344,23 +320,12 @@ static void buffer_release(struct videobuf_queue *vq,
 	struct videobuf_buffer *vb)
 {
 	struct videobuf_dmabuf *dma;
-	struct tw686x_fh       *fh  = vq->priv_data;
-	struct tw686x_vdev     *dev = fh->dev;
+	struct tw686x_fh *fh  = vq->priv_data;
+	struct tw686x_vdev *dev = fh->dev;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d) state=%d\n", __func__, vb->i, vb->state);
-//	printk(KERN_ERR "in buffer release");
 
 	BUG_ON(in_interrupt());
-/*
-	if (fh->dma_p != NULL) {
-		kfree(fh->dma_p);
-		fh->dma_p = NULL;
-	}
-	if (fh->dma_b != NULL) {
-		kfree(fh->dma_b);
-		fh->dma_b = NULL;
-	}
-*/
 
 #if(LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,32))
 	videobuf_waiton(vq, vb, 0, 0);
@@ -390,9 +355,6 @@ static int buffer_setup(struct videobuf_queue *vq, unsigned int *count,
 	struct tw686x_fh *fh = vq->priv_data;
 	struct tw686x_vdev *dev = fh->dev;
 
-//        struct videobuf_dma_contig_memory *mem;
-//        struct videobuf_buffer *vb;
-
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, *count);
 
@@ -405,27 +367,6 @@ static int buffer_setup(struct videobuf_queue *vq, unsigned int *count,
 	}
 	if (*count < TW686X_MIN_BUFFER_COUNT)
 		*count = TW686X_MIN_BUFFER_COUNT;
-
-
-//	printk(KERN_ERR "before allocation bufer");
-/*
-//	fh->dma_size = *size;
-        vb = kzalloc(*size + sizeof(*mem), GFP_KERNEL);
-        if (vb) {
-                mem = vb->priv = ((char *)vb) + *size;
-                mem->magic = MAGIC_DC_MEM;
-        }
-	fh->dma_p = vb;
-	printk(KERN_ERR "dma_p=%X", fh->dma_p);
-	vb = kzalloc(*size + sizeof(*mem), GFP_KERNEL);
-        if (vb) {
-                mem = vb->priv = ((char *)vb) + *size;
-                mem->magic = MAGIC_DC_MEM;
-        }
-        fh->dma_b = vb;
-	printk(KERN_ERR "dma_b=%X", fh->dma_b);
-	printk(KERN_ERR "returning form buffer setup");
-*/
 
 	return 0;
 }
@@ -495,11 +436,10 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 //        dev->vb_count++;
         vb->state = VIDEOBUF_QUEUED;
         if (!dev->dma_started) {
-		printk(KERN_ERR "starting dma");
-//		fh->active_vb = fh->fake_vb;
-//		fh->next_vb = fh->fake_vb;
-                tw686x_dev_set_dmabuf(dev, 0, dev->dma_p);
-                tw686x_dev_set_dmabuf(dev, 1, dev->dma_b);
+		fh->active_vb = (void *)dev->fakevb_dma;
+		fh->next_vb = (void *)dev->fakevb_dma;
+                tw686x_dev_set_dmabuf(dev, 0, &dev->fakevb_dma, true);
+                tw686x_dev_set_dmabuf(dev, 1, &dev->fakevb_dma, true);
 		spin_lock(&dev->chip->devrun_slock);
                 dev->dma_started = true;
                 tw686x_dev_run(dev, true);
@@ -556,7 +496,6 @@ static int video_open(struct file *file)
 	file->private_data = fh;
 
 	dev->fh = fh;
-//	dev->vb_count = 0;
 	dev->dma_started = false;
 
         mutex_lock(&chip->ring_lock);
@@ -568,11 +507,8 @@ static int video_open(struct file *file)
         }
 	mutex_unlock(&chip->ring_lock);
 
-//	fh->active_vb = NULL;
-//	fh->next_vb = NULL;
-//	fh->fake_vb = NULL;
-//	fh->dma_p = NULL;
-//	fh->dma_b = NULL;
+	fh->active_vb = NULL;
+	fh->next_vb = NULL;
 	fh->type = type;
 	fh->width = dev->width;
 	fh->height = dev->height;
@@ -1447,8 +1383,7 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 	tw686x_set_tvnorm(dev, dev->tvnorm);
 	tw686x_dev_set_mux(dev, 0);
 
-	dev->cpu_p = dma_alloc_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER, &dev->dma_p, GFP_KERNEL);
-        dev->cpu_b = dma_alloc_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER, &dev->dma_b, GFP_KERNEL);	
+	dev->fakevb_cpu = dma_alloc_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER, &dev->fakevb_dma, GFP_KERNEL);
 	
 //        printk(KERN_ERR "in initial register: cpu_p=%X cpu_b=%X dma_p=%X dma_b=%X size=TW6869_MAX_VIDEO_BUFFER", dev->cpu_p, dev->cpu_b, dev->dma_p, dev->dma_b);
 
@@ -1464,8 +1399,7 @@ void tw686x_video_unregister(struct tw686x_vdev *dev)
 	dvprintk(1, dev, "%s()\n", __func__);
 
 //	printk(KERN_ERR "in video unregister");
-	dma_free_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER, dev->cpu_p, dev->dma_p);
-        dma_free_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER, dev->cpu_b, dev->dma_b);
+	dma_free_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER, dev->fakevb_cpu, dev->fakevb_dma);
 	if (dev->video_dev) {
 		if (dev->video_dev->minor != -1)
 			video_unregister_device(dev->video_dev);
