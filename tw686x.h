@@ -198,35 +198,6 @@ struct tw686x_fh {
 	int                        ctl_saturation;
 };
 
-/* buffer for one video frame */
-/*
-struct tw686x_buf {
-	// common v4l buffer stuff -- must be first //
-	struct videobuf_buffer     vb;
-
-	// tw686x specific //
-	struct tw686x_fmt*         fmt;
-	struct list_head           active;
-
-	int                        sg_bytes_to;
-	int                        sg_bytes_pb;
-	struct scatterlist         *sg;
-	int                        sg_offset;
-	int                        sg_ofo;      //one p/b buffer for one frame
-
-	int (*activate)(struct tw686x_vdev *dev, struct tw686x_buf *buf,
-                    int dma_pb, bool queued);
-};
-*/
-
-/*
-struct tw686x_dmaqueue {
-	struct list_head           active;
-	struct list_head           queued;
-	struct timer_list          timeout;
-};
-*/
-
 /* buffer for dma */
 struct tw686x_dmabuf {
 	unsigned int   size;
@@ -329,8 +300,6 @@ struct tw686x_vdev {
 	dma_addr_t		   fakevb_dma;
 
 
-//	int			vb_count;
-//	struct timeval 		stop_time;
 };
 
 /* dmasound dsp status */

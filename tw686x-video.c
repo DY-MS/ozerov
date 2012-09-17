@@ -359,11 +359,9 @@ static int buffer_setup(struct videobuf_queue *vq, unsigned int *count,
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, *count);
 
 	*size = (fh->fmt->depth * fh->width * fh->height) >> 3;
-        printk(KERN_ERR "IN BUFFER SETUP: size - %d, count - %d", *size, *count);
 
-
-	if (!*count || (*count > TW686X_BUFFER_COUNT-2)) {
-		*count = TW686X_BUFFER_COUNT-2;
+	if (!*count || (*count > TW686X_BUFFER_COUNT)) {
+		*count = TW686X_BUFFER_COUNT;
 	}
 	if (*count < TW686X_MIN_BUFFER_COUNT)
 		*count = TW686X_MIN_BUFFER_COUNT;
@@ -433,7 +431,6 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 	unsigned long flags = 0;
 
         spin_lock_irqsave(&fh->slock, flags);
-//        dev->vb_count++;
         vb->state = VIDEOBUF_QUEUED;
         if (!dev->dma_started) {
 		fh->active_vb = (void *)dev->fakevb_dma;
