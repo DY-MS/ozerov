@@ -369,8 +369,6 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 		err = -EIO;
 		goto fail_unreg;
 	}
-        err = pci_enable_msi(pci_dev);
-        printk(KERN_ERR "get msi %d", err);
 
 	if (tw686x_setup(chip) < 0) {
 		err = -EINVAL;
@@ -398,14 +396,14 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 	}
 
 	if (tw686x_enable_msi) {
-		err = pci_enable_msi(pci_dev);
-		if (err)
-			goto fail_irq;
-		tmp = tw_read(TW6864_R_DMA_CONFIG);
-		tmp &= 0xFFFFFF00;
-		tmp |= 0x2;
-		tw_write(TW6864_R_DMA_CONFIG, tmp);
-		flags = 0;
+                err = pci_enable_msi(pci_dev);
+                if (err)
+                        goto fail_irq;
+                tmp = tw_read(TW6864_R_DMA_CONFIG);
+                tmp &= 0xFFFFFF00;
+                tmp |= 0x2;
+                tw_write(TW6864_R_DMA_CONFIG, tmp);
+                flags = 0;
 	} else {
 		flags = IRQF_SHARED;
 	}
