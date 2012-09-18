@@ -412,13 +412,11 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 
 	err = request_irq(pci_dev->irq, tw686x_irq,
 			  flags, chip->name, chip);
-        tw_write(TW6864_R_DMA_CONFIG, 0x00FF0002);
 	if (err < 0) {
 		printk(KERN_ERR "%s: can't get IRQ %d\n",
 		       chip->name, pci_dev->irq);
 		goto fail_irq;
 	}
-	printk(KERN_ERR "got irq %d", pci_dev->irq);
 
 #if(LINUX_VERSION_CODE <= KERNEL_VERSION(2,6,30))
 	pci_set_drvdata(pci_dev, chip);
