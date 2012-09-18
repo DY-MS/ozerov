@@ -277,10 +277,10 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	int handled = 0;
 	int i;
 	u32 dma_status, pb_status, dma_error, dma_cmd;
-//	bool reseted = false;
 
 
 //        spin_lock(&chip->slock);
+	printk(KERN_ERR "in irq");
 	dma_status = tw_read(TW6864_R_DMA_INT_STATUS);
 	pb_status = tw_read(TW6864_R_DMA_PB_STATUS);
 	dma_error = tw_read(TW6864_R_DMA_INT_ERROR);
@@ -369,6 +369,8 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 		err = -EIO;
 		goto fail_unreg;
 	}
+        err = pci_enable_msi(pci_dev);
+        printk(KERN_ERR "get msi %d", err);
 
 	if (tw686x_setup(chip) < 0) {
 		err = -EINVAL;
@@ -395,7 +397,6 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 		goto fail_irq;
 	}
 
-//        err = pci_enable_msi(pci_dev);
 	err = request_irq(pci_dev->irq, tw686x_irq,
 			  IRQF_SHARED, chip->name, chip);
 	if (err < 0) {
@@ -403,6 +404,7 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 		       chip->name, pci_dev->irq);
 		goto fail_irq;
 	}
+	printk(KERN_ERR "got irq %d", pci_dev->irq);
 
 #if(LINUX_VERSION_CODE <= KERNEL_VERSION(2,6,30))
 	pci_set_drvdata(pci_dev, chip);
@@ -438,9 +440,9 @@ static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 #endif
 
 	/* unregister stuff */
-	free_irq(pci_dev->irq, chip);
 
-//        pci_disable_msi(pci_dev);
+	free_irq(pci_dev->irq, chip);
+       pci_disable_msi(pci_dev);
 
 	mutex_lock(&tw686x_chiplist_lock);
 	list_del(&chip->chiplist);
