@@ -73,7 +73,6 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 		tw_write(TW6864_R_CH8to15_CONFIG_REG_B(tmp), 0);
 	}
 
-/*
 	// Enable INTx
 	if (pci_read_config_dword(chip->pci, 0x04, &tmp) == 0) {
 		dprintk(DPRT_LEVEL0,  chip, "enable INTx\n");
@@ -93,7 +92,6 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 		tmp &= 0x7FFFFFFF;
 		pci_write_config_dword(chip->pci, 0xAC, tmp);
 	}
-*/
 
 	// Reset Internal video decoders
 	tw_write(TW6864_R_AVSRST, 0x1F);
@@ -109,7 +107,7 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 
 	// enable vsync reset dma_operator fifo, INTx, MSI disabled,
 	// little endian, bad/vsync protection on
-	tmp = 0x00FF0000; //(TW6864_MAXSWITCH>1) ? 0x00000004 : 0x00FF0004;
+	tmp = 0x00FF0004; //(TW6864_MAXSWITCH>1) ? 0x00000004 : 0x00FF0004;
 	tw_write(TW6864_R_DMA_CONFIG, tmp);
 
 	tw_write(TW6864_R_DMA_CHANNEL_TIMEOUT,  0x3FFFFFFF);//0x14FF0FF0);//0x140c8b08);

@@ -51,7 +51,6 @@
 #define I2C_SW_TW686X	0x0A0000 /* TW686X video decoder bus */
 
 extern unsigned int tw686x_bcsi;	/* for BCSI */
-extern unsigned int tw686x_restart_timer;	/* dma restart timer */
 extern unsigned int tw686x_dmamode;
 extern unsigned int tw686x_debug;
 #define dprintk(level, chip, fmt, arg...)\

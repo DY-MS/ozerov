@@ -153,8 +153,8 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 	fh->active_vb = fh->next_vb;
 	spin_lock_irqsave(&fh->slock, flags);
 	if (list_empty(&fh->vidq_queued)) {
-		printk(KERN_ERR "tw6869 inc queue is empty, chip %d, "
-				"channel %d", dev->chip->nr, dev->channel_id);
+//		printk(KERN_ERR "tw6869 inc queue is empty, chip %d, "
+//				"channel %d", dev->chip->nr, dev->channel_id);
 		fh->next_vb = (void *)dev->fakevb_dma;
 		tw686x_dev_set_dmabuf(dev, pb, &dev->fakevb_dma, true);
 		spin_unlock_irqrestore(&fh->slock, flags);

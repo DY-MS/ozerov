@@ -55,9 +55,9 @@ unsigned int tw686x_audio_rate = TW686X_DEFAULT_AUDIO_RATE;
 module_param(tw686x_audio_rate, int, 0644);
 MODULE_PARM_DESC(tw686x_audio_rate, "tw686x audio rate");
 
-unsigned int tw686x_restart_timer = 1;
-module_param(tw686x_restart_timer, int, 0644);
-MODULE_PARM_DESC(tw686x_restart_timer, "tw686x dma restart timer enable");
+unsigned int enable_msi = 1;
+module_param(enable_msi, int, 0644);
+MODULE_PARM_DESC(tw686x_audio, "tw686x enable msi");
 
 unsigned int tw686x_bcsi = 0;
 module_param(tw686x_bcsi, int, 0644);
@@ -280,7 +280,6 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 
 
 //        spin_lock(&chip->slock);
-	printk(KERN_ERR "in irq");
 	dma_status = tw_read(TW6864_R_DMA_INT_STATUS);
 	pb_status = tw_read(TW6864_R_DMA_PB_STATUS);
 	dma_error = tw_read(TW6864_R_DMA_INT_ERROR);
@@ -348,7 +347,8 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 				     const struct pci_device_id *pci_id)
 {
 	struct tw686x_chip *chip;
-	int err;
+	int err, flags;
+	u32 tmp;
 	u8  pci_rev, pci_lat;
 
 	chip = kzalloc(sizeof(*chip), GFP_KERNEL);
@@ -397,8 +397,22 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 		goto fail_irq;
 	}
 
+	if (enable_msi) {
+		err = pci_enable_msi(pci_dev);
+		if (err)
+			goto fail_irq;
+		tmp = tw_read(TW6864_R_DMA_CONFIG);
+		tmp &= 0xFFFFFF00;
+		tmp |= 0x2;
+		tw_write(TW6864_R_DMA_CONFIG, tmp);
+		flags = 0;
+	} else {
+		flags = IRQF_SHARED;
+	}
+
 	err = request_irq(pci_dev->irq, tw686x_irq,
-			  IRQF_SHARED, chip->name, chip);
+			  flags, chip->name, chip);
+        tw_write(TW6864_R_DMA_CONFIG, 0x00FF0002);
 	if (err < 0) {
 		printk(KERN_ERR "%s: can't get IRQ %d\n",
 		       chip->name, pci_dev->irq);
@@ -442,7 +456,8 @@ static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 	/* unregister stuff */
 
 	free_irq(pci_dev->irq, chip);
-       pci_disable_msi(pci_dev);
+	if (enable_msi)
+		pci_disable_msi(pci_dev);
 
 	mutex_lock(&tw686x_chiplist_lock);
 	list_del(&chip->chiplist);
