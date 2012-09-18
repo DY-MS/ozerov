@@ -862,7 +862,7 @@ static int vidioc_streamon(struct file *file, void *priv,
 	struct tw686x_vdev *dev = fh->dev;
 
 	dvprintk(1, dev, "%s()\n", __func__);
-	printk(KERN_ERR "in streamon widht - %d, height - %d", fh->width, fh->height);
+//	printk(KERN_ERR "in streamon widht - %d, height - %d", fh->width, fh->height);
 
 	if (unlikely(fh->type != V4L2_BUF_TYPE_VIDEO_CAPTURE))
 		return -EINVAL;

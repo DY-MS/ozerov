@@ -55,8 +55,8 @@ unsigned int tw686x_audio_rate = TW686X_DEFAULT_AUDIO_RATE;
 module_param(tw686x_audio_rate, int, 0644);
 MODULE_PARM_DESC(tw686x_audio_rate, "tw686x audio rate");
 
-unsigned int enable_msi = 1;
-module_param(enable_msi, int, 0644);
+unsigned int tw686x_enable_msi = 1;
+module_param(tw686x_enable_msi, int, 0644);
 MODULE_PARM_DESC(tw686x_audio, "tw686x enable msi");
 
 unsigned int tw686x_bcsi = 0;
@@ -397,7 +397,7 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 		goto fail_irq;
 	}
 
-	if (enable_msi) {
+	if (tw686x_enable_msi) {
 		err = pci_enable_msi(pci_dev);
 		if (err)
 			goto fail_irq;
@@ -454,7 +454,7 @@ static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 	/* unregister stuff */
 
 	free_irq(pci_dev->irq, chip);
-	if (enable_msi)
+	if (tw686x_enable_msi)
 		pci_disable_msi(pci_dev);
 
 	mutex_lock(&tw686x_chiplist_lock);
