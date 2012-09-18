@@ -146,6 +146,8 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 	struct videobuf_buffer *vb;
 	unsigned long flags = 0;
 
+	if (!dev->dma_started)
+		return;
         if (fh->active_vb != (void *)dev->fakevb_dma)
                 list_add_tail(&fh->active_vb->queue, &fh->vidq_active);
 	fh->active_vb = fh->next_vb;
@@ -587,17 +589,16 @@ static int video_release(struct inode *inode, struct file *file)
 	struct tw686x_chip *chip = dev->chip;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-//	printk(KERN_ERR "in video_release");
+//	printk(KERN_ERR "in video_release chip %d, channel %d", chip->nr, dev->channel_id);
 
 	/* stop video capture */
 	if (res_check(fh, RESOURCE_VIDEO)) {
 		res_free(dev,fh,RESOURCE_VIDEO);
-		printk(KERN_ERR "STOP DMA in video release");
+		printk(KERN_ERR "STOP DMA in video release chip %d, channel %d", chip->nr, dev->channel_id);
 		tw686x_dev_run(dev, false);
 		videobuf_streamoff(&fh->vidq);
 	}
 
-	dev->fh = NULL;
 	spin_lock(&dev->chip->devrun_slock);
 	dev->dma_started = false;
 	tw686x_dev_run(dev, false);
@@ -612,8 +613,8 @@ static int video_release(struct inode *inode, struct file *file)
 
 	videobuf_mmap_free(&fh->vidq);
 	file->private_data = NULL;
+	dev->fh = NULL;
 	kfree(fh);
-//        printk(KERN_ERR "video %d, in video release", dev->channel_id);
 
 	return 0;
 }
