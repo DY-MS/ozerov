@@ -148,10 +148,10 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 
 	if (!dev->dma_started)
 		return;
+	spin_lock_irqsave(&fh->slock, flags);
         if (fh->active_vb != (void *)dev->fakevb_dma)
                 list_add_tail(&fh->active_vb->queue, &fh->vidq_active);
 	fh->active_vb = fh->next_vb;
-	spin_lock_irqsave(&fh->slock, flags);
 	if (list_empty(&fh->vidq_queued)) {
 //		printk(KERN_ERR "tw6869 inc queue is empty, chip %d, "
 //				"channel %d", dev->chip->nr, dev->channel_id);
@@ -162,10 +162,11 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 	}
 	vb = list_first_entry(&fh->vidq_queued, struct videobuf_buffer, queue);
         list_del(&vb->queue);
+	spin_unlock_irqrestore(&fh->slock, flags);
 	vb->state = VIDEOBUF_ACTIVE;
 	fh->next_vb = vb;
 	tw686x_dev_set_dmabuf(dev, pb, vb, false);
-	spin_unlock_irqrestore(&fh->slock, flags);
+//	spin_unlock_irqrestore(&fh->slock, flags);
 	return;
 }
 
