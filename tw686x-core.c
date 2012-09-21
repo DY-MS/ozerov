@@ -29,6 +29,7 @@
 #include <linux/interrupt.h>
 #include <linux/delay.h>
 #include <asm/div64.h>
+#include <linux/proc_fs.h>
 
 #include "tw686x-reg.h"
 #include "tw686x.h"
@@ -70,13 +71,36 @@ static unsigned int tw686x_chipcount = 0;
 DEFINE_MUTEX(tw686x_chiplist_lock);
 LIST_HEAD(tw686x_chiplist);
 
+static struct proc_dir_entry *tw6869_procfile;
+static int tw6869_procfile_read(char *page, char **start, off_t offset,
+				int count, int *eof, void *data)
+{
+	int ret = 0;
+	u32 dma_cmd, dma_err, dma_ch_en, dma_conf;
+	struct tw686x_chip *chip = data;
+
+	if (offset > 0)
+		return 0;
+	dma_cmd = tw_read(TW6864_R_DMA_CMD);
+	dma_err = tw_read(TW6864_R_DMA_INT_ERROR);
+	dma_ch_en = tw_read(TW6864_R_DMA_CHANNEL_ENABLE);
+	dma_conf = tw_read(TW6864_R_DMA_CONFIG);
+	ret = sprintf(page, "chip %d: dma_cmd=%X dma_err=%X "
+			    "dma_ch_en=%X, dma_conf=%X\n",
+			    chip->nr, (unsigned int)dma_cmd,
+			    (unsigned int)dma_err,
+			    (unsigned int)dma_ch_en,
+			    (unsigned int)dma_conf);
+	return ret;
+}
+
 
 void tw686x_dmabuf_free(struct tw686x_chip *chip,
 		        struct tw686x_dmabuf *buf)
 {
 	struct pci_dev *pci = chip->pci;
 
-	if (NULL == buf->cpu)
+	if (buf->cpu == NULL)
 		return;
 	pci_free_consistent(pci, buf->size, buf->cpu, buf->dma);
 
@@ -279,7 +303,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	u32 dma_status, pb_status, dma_error, dma_cmd;
 
 
-//        spin_lock(&chip->slock);
+        spin_lock(&chip->slock);
 	dma_status = tw_read(TW6864_R_DMA_INT_STATUS);
 	pb_status = tw_read(TW6864_R_DMA_PB_STATUS);
 	dma_error = tw_read(TW6864_R_DMA_INT_ERROR);
@@ -336,7 +360,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 		handled = 1;
 //		spin_unlock(&chip->slock);
 	}
-//        spin_unlock(&chip->slock);
+        spin_unlock(&chip->slock);
 
 //    printk(KERN_ERR "exit irq; dma status = %x", tw_read(TW6864_R_DMA_INT_STATUS));
 
@@ -350,6 +374,7 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 	int err, flags;
 	u32 tmp;
 	u8  pci_rev, pci_lat;
+	char tw6869_procname[32];
 
 	chip = kzalloc(sizeof(*chip), GFP_KERNEL);
 	if (chip == NULL)
@@ -400,7 +425,7 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
                 if (err)
                         goto fail_irq;
                 tmp = tw_read(TW6864_R_DMA_CONFIG);
-                tmp &= 0xFFFFFF00;
+//                tmp &= 0xFFFFFF00;
                 tmp |= 0x2;
                 tw_write(TW6864_R_DMA_CONFIG, tmp);
                 flags = 0;
@@ -415,6 +440,21 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 		       chip->name, pci_dev->irq);
 		goto fail_irq;
 	}
+
+        sprintf(tw6869_procname, "tw6869_dma_%d", chip->nr);
+	tw6869_procfile = create_proc_entry(tw6869_procname, 0, NULL);
+	
+	if (tw6869_procfile == NULL) {
+		remove_proc_entry(tw6869_procname, NULL);
+		printk(KERN_ALERT "Error: Could not initialize /proc/%s\n",
+		       tw6869_procname);
+		return -ENOMEM;
+	}
+
+	tw6869_procfile->read_proc = tw6869_procfile_read;
+	tw6869_procfile->data = chip;
+
+	printk(KERN_INFO "/proc/%s created\n", tw6869_procname);
 
 #if(LINUX_VERSION_CODE <= KERNEL_VERSION(2,6,30))
 	pci_set_drvdata(pci_dev, chip);
@@ -435,12 +475,16 @@ fail_free:
 
 static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 {
+	char tw6869_procname[32];
 #if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 	struct v4l2_device *v4l2_dev = pci_get_drvdata(pci_dev);
 	struct tw686x_chip *chip = to_tw686x(v4l2_dev);
 #else
 	struct tw686x_chip *chip = pci_get_drvdata(pci_dev);
 #endif
+
+        sprintf(tw6869_procname, "tw6869_dma_%d", chip->nr);
+        remove_proc_entry(tw6869_procname, NULL);
 
 	tw686x_shutdown(chip);
 

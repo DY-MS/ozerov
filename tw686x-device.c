@@ -103,7 +103,7 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 	tw_write(TW6864_R_DMA_CHANNEL_ENABLE, 0);
 	// Set INT interval for 2.0ms
 	// CPU占用率100%时，这个值设大了可能会造成DMA timeout
-	tw_write(TW6864_R_DMA_INT_REF, 0x4c4b6/2);//0x4c4b6);
+//	tw_write(TW6864_R_DMA_INT_REF, 0x4c4b6/2);//0x4c4b6);
 
 	// enable vsync reset dma_operator fifo, INTx, MSI disabled,
 	// little endian, bad/vsync protection on
