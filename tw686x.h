@@ -162,6 +162,7 @@ extern unsigned int tw686x_debug;
 #define TW686X_MAX_AUDIO_BUFFER		(TW686X_MAX_PERIOD_BYTES * AUDIO_PERIODS_MAX)
 #define TW686X_AUDIO_RATES		{8000, 16000, 32000, 48000}
 #define TW6869_MAX_VIDEO_BUFFER		TW686X_DEFAULT_WIDTH*TW686X_DEFAULT_HEIGHT*2
+#define TW6869_PROC_DMA_LEN		3
 
 struct tw686x_fmt {
 	char  *name;
@@ -248,9 +249,10 @@ struct tw686x_chip {
 
     struct tw686x_adev         *aud_dev;
 	int                        aud_count;
+	void			*proc_dir;
 
     //assist timer, for video decoder status checking
-	struct timer_list          tm_assist;
+//	struct timer_list          tm_assist;
 };
 
 /* global device status */
@@ -298,6 +300,8 @@ struct tw686x_vdev {
 
 	void			   *fakevb_cpu;
 	dma_addr_t		   fakevb_dma;
+	int			   vb_count;
+	struct timeval		   lastvb_ts, lastirq_ts;
 
 
 };

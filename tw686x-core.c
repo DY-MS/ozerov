@@ -71,8 +71,9 @@ static unsigned int tw686x_chipcount = 0;
 DEFINE_MUTEX(tw686x_chiplist_lock);
 LIST_HEAD(tw686x_chiplist);
 
-static struct proc_dir_entry *tw6869_procfile;
-static int tw6869_procfile_read(char *page, char **start, off_t offset,
+static struct proc_dir_entry *tw6869_procfile_dir, *tw6869_procfile_dmareg,
+			     *tw6869_procfile_vb;
+static int tw6869_procfile_dmareg_read(char *page, char **start, off_t offset,
 				int count, int *eof, void *data)
 {
 	int ret = 0;
@@ -93,6 +94,79 @@ static int tw6869_procfile_read(char *page, char **start, off_t offset,
 			    (unsigned int)dma_conf);
 	return ret;
 }
+
+
+static int tw6869_procfile_dmareg_write(struct file *file, const char *buffer,
+					unsigned long count, void *data)
+{
+	int ch;
+	u32 dma_cmd, tmp;
+	char tmp_buf[TW6869_PROC_DMA_LEN];
+        struct tw686x_chip *chip = data;
+
+	if (count < TW6869_PROC_DMA_LEN)
+		return -EFAULT;
+	if (copy_from_user(tmp_buf, buffer, TW6869_PROC_DMA_LEN))
+                return -EFAULT;
+	// s - Stop, r - Reset;
+	if (tmp_buf[0] != 'r' && tmp_buf[0] != 's') {
+		printk(KERN_INFO "wrong command");
+		return -EINVAL;
+	}
+	// v - Video, a - Audio
+	if (tmp_buf[1] != 'a' && tmp_buf[1] != 'v') {
+		printk(KERN_INFO "wrong video/audio");
+		return -EINVAL;
+	}
+	// channel number
+	if (tmp_buf[2] < '0' || tmp_buf[2] > '9') {
+		printk(KERN_INFO "wrong channel");
+		return -EINVAL;
+	}
+	spin_lock(&chip->devrun_slock);
+	ch = tmp_buf[2] - '0';
+	if (tmp_buf[0] == 's') {
+		if (tmp_buf[1] == 'a') {
+//			chip->aud_dev->dma_started  &= ~(1<<ch);
+			tw686x_dev_run_audio(chip->aud_dev, false, ch);
+		} else {
+//			chip->vid_dev[ch]->dma_started = false;
+			tw686x_dev_run(chip->vid_dev[ch], false);
+		}
+	} else {
+		if (tmp_buf[1] == 'a')
+			ch += TW686X_AUDIO_BEGIN;
+		dma_cmd = tw_read(TW6864_R_DMA_CMD);
+		tmp = dma_cmd & ~(1<<ch);
+		tw_write(TW6864_R_DMA_CMD, tmp);
+		tw_write(TW6864_R_DMA_CMD, dma_cmd);
+	}
+	spin_unlock(&chip->devrun_slock);
+
+        return count;
+}
+
+
+static int tw6869_procfile_vb_read(char *page, char **start, off_t offset,
+                                int count, int *eof, void *data)
+{
+        int ret = 0;
+	int i;
+        struct tw686x_chip *chip = data;
+	struct tw686x_vdev *dev;
+
+        if (offset > 0)
+                return 0;
+	for (i=0; i<chip->vid_count; i++) {
+		dev = chip->vid_dev[i];
+		ret += sprintf(page+ret, "video%d: vb_count=%d, lastvb_ts=%ld, lastirq_ts=%ld\n", i, 
+				       dev->vb_count,
+				       dev->lastvb_ts.tv_sec,
+				       dev->lastirq_ts.tv_sec);
+	}
+        return ret;
+}
+
 
 
 void tw686x_dmabuf_free(struct tw686x_chip *chip,
@@ -270,10 +344,12 @@ static void tw686x_unregister(struct tw686x_chip *chip)
 	release_mem_region(pci_resource_start(chip->pci, 0),
 			   pci_resource_len(chip->pci, 0));
 
+/*
 	if (chip->vid_count > 0) {
 		chip->dma_restart = 0;
 		del_timer(&chip->tm_assist);
 	}
+*/
 
 	for (i=0; i<chip->vid_count; i++)
         	if (chip->vid_dev[i]) {
@@ -441,20 +517,36 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 		goto fail_irq;
 	}
 
-        sprintf(tw6869_procname, "tw6869_dma_%d", chip->nr);
-	tw6869_procfile = create_proc_entry(tw6869_procname, 0, NULL);
-	
-	if (tw6869_procfile == NULL) {
-		remove_proc_entry(tw6869_procname, NULL);
-		printk(KERN_ALERT "Error: Could not initialize /proc/%s\n",
-		       tw6869_procname);
+	// make proc files
+	sprintf(tw6869_procname, "tw6869_%d", chip->nr);
+	tw6869_procfile_dir = proc_mkdir(tw6869_procname, NULL);
+        if (tw6869_procfile_dir == NULL) {
+		return -ENOMEM;
+        }
+	chip->proc_dir = tw6869_procfile_dir;
+	// procfile dma status
+	tw6869_procfile_dmareg = create_proc_entry("dma_reg", 0, tw6869_procfile_dir);
+	if (tw6869_procfile_dmareg == NULL) {
+		remove_proc_entry("dma_reg", NULL);
+		printk(KERN_ALERT "Error: Could not initialize /proc/%s/%s\n",
+		       tw6869_procname, "dma_reg");
 		return -ENOMEM;
 	}
-
-	tw6869_procfile->read_proc = tw6869_procfile_read;
-	tw6869_procfile->data = chip;
-
-	printk(KERN_INFO "/proc/%s created\n", tw6869_procname);
+	tw6869_procfile_dmareg->read_proc = tw6869_procfile_dmareg_read;
+        tw6869_procfile_dmareg->write_proc = tw6869_procfile_dmareg_write;
+	tw6869_procfile_dmareg->data = chip;
+	// procfile reset dma
+//	tw6869_procfile_
+	// procfile vb
+        tw6869_procfile_vb = create_proc_entry("vb", 0, tw6869_procfile_dir);
+        if (tw6869_procfile_vb == NULL) {
+                remove_proc_entry("vb", NULL);
+                printk(KERN_ALERT "Error: Could not initialize /proc/%s/%s\n",
+                       tw6869_procname, "vb");
+                return -ENOMEM;
+        }
+        tw6869_procfile_vb->read_proc = tw6869_procfile_vb_read;
+        tw6869_procfile_vb->data = chip;
 
 #if(LINUX_VERSION_CODE <= KERNEL_VERSION(2,6,30))
 	pci_set_drvdata(pci_dev, chip);
@@ -475,7 +567,7 @@ fail_free:
 
 static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 {
-	char tw6869_procname[32];
+	char tw6869_procname_dir[32];
 #if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 	struct v4l2_device *v4l2_dev = pci_get_drvdata(pci_dev);
 	struct tw686x_chip *chip = to_tw686x(v4l2_dev);
@@ -483,8 +575,11 @@ static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 	struct tw686x_chip *chip = pci_get_drvdata(pci_dev);
 #endif
 
-        sprintf(tw6869_procname, "tw6869_dma_%d", chip->nr);
-        remove_proc_entry(tw6869_procname, NULL);
+	tw6869_procfile_dir = chip->proc_dir;
+	sprintf(tw6869_procname_dir, "tw6869_%d", chip->nr);
+	remove_proc_entry("dma_reg", tw6869_procfile_dir);
+        remove_proc_entry("vb", tw6869_procfile_dir);
+        remove_proc_entry(tw6869_procname_dir, NULL);
 
 	tw686x_shutdown(chip);
 

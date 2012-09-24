@@ -195,6 +195,8 @@ static void tw6869_handle_ring(struct tw686x_chip *chip)
                 vb->state = VIDEOBUF_DONE;
 		do_gettimeofday(&vb->ts);
 		wake_up(&vb->done);
+		dev->vb_count--;
+		do_gettimeofday(&dev->lastvb_ts);
 	}
 
 	return;
@@ -450,6 +452,7 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 		spin_unlock(&dev->chip->devrun_slock);
 	}
 	list_add_tail(&vb->queue, &fh->vidq_queued);
+	dev->vb_count++;
 //	spin_unlock_irqrestore(&fh->slock, flags);
 }
 
@@ -504,6 +507,7 @@ static int video_open(struct file *file)
 
 	dev->fh = fh;
 	dev->dma_started = false;
+	dev->vb_count = 0;
 
         mutex_lock(&chip->ring_lock);
         err = tw6869_ring_start(chip);
@@ -1259,6 +1263,7 @@ int tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_status)
 	struct tw686x_chip *chip = dev->chip;
 
 //	printk(KERN_ERR "IN VIDEO IRQ");
+	do_gettimeofday(&dev->lastirq_ts);
         tw6869_activate_vb(dev, (pb_status >> dev->channel_id) & 1);
 //	printk(KERN_ERR "trying to wake up");
 	wake_up_interruptible_all(&chip->ring_thread_wait);
@@ -1361,6 +1366,8 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 	dev->ctl_contrast = 0x64;
 	dev->ctl_hue = 0x00;
 	dev->ctl_saturation = 0x80;
+	do_gettimeofday(&dev->lastvb_ts);
+	do_gettimeofday(&dev->lastirq_ts);
 
 	/* create v4l devices */
 	vfd = video_device_alloc();
