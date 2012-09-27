@@ -159,10 +159,13 @@ static int tw6869_procfile_vb_read(char *page, char **start, off_t offset,
                 return 0;
 	for (i=0; i<chip->vid_count; i++) {
 		dev = chip->vid_dev[i];
-		ret += sprintf(page+ret, "video%d: vb_count=%d, lastvb_ts=%ld, lastirq_ts=%ld\n", i, 
-				       dev->vb_count,
-				       dev->lastvb_ts.tv_sec,
-				       dev->lastirq_ts.tv_sec);
+		ret += sprintf(page+ret, "video%d: vb_count=%d, vb_lost=%d, "
+					 "lastvb_ts=%ld, lastirq_ts=%ld, "
+					 "dma_started=%d\n",
+				         i, dev->vb_count, dev->vb_lost,
+				         dev->lastvb_ts.tv_sec,
+				         dev->lastirq_ts.tv_sec,
+					 dev->dma_started);
 	}
         return ret;
 }
@@ -525,7 +528,7 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
         }
 	chip->proc_dir = tw6869_procfile_dir;
 	// procfile dma status
-	tw6869_procfile_dmareg = create_proc_entry("dma_reg", 0, tw6869_procfile_dir);
+	tw6869_procfile_dmareg = create_proc_entry("dma_reg", 0666, tw6869_procfile_dir);
 	if (tw6869_procfile_dmareg == NULL) {
 		remove_proc_entry("dma_reg", NULL);
 		printk(KERN_ALERT "Error: Could not initialize /proc/%s/%s\n",
@@ -538,7 +541,7 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 	// procfile reset dma
 //	tw6869_procfile_
 	// procfile vb
-        tw6869_procfile_vb = create_proc_entry("vb", 0, tw6869_procfile_dir);
+        tw6869_procfile_vb = create_proc_entry("vb", 0666, tw6869_procfile_dir);
         if (tw6869_procfile_vb == NULL) {
                 remove_proc_entry("vb", NULL);
                 printk(KERN_ALERT "Error: Could not initialize /proc/%s/%s\n",

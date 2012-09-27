@@ -146,8 +146,11 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 	struct videobuf_buffer *vb;
 //	unsigned long flags = 0;
 
-	if (!dev->dma_started)
+	if (!dev->dma_started) {
+		printk(KERN_ERR "dma is not started: chip %d, dev %d",
+				dev->chip->nr, dev->channel_id);
 		return;
+	}
 //	spin_lock_irqsave(&fh->slock, flags);
         if (fh->active_vb != (void *)dev->fakevb_dma)
                 list_add_tail(&fh->active_vb->queue, &fh->vidq_active);
@@ -157,6 +160,7 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 //				"channel %d", dev->chip->nr, dev->channel_id);
 		fh->next_vb = (void *)dev->fakevb_dma;
 		tw686x_dev_set_dmabuf(dev, pb, &dev->fakevb_dma, true);
+		dev->vb_lost++;
 //		spin_unlock_irqrestore(&fh->slock, flags);
 		return;
 	}
@@ -181,8 +185,12 @@ static void tw6869_handle_ring(struct tw686x_chip *chip)
 	for (i=0; i<chip->vid_count; i++) {
 		dev = chip->vid_dev[i];
 		fh = dev->fh;
-		if (!dev->dma_started)
+		if (!dev->dma_started) {
+//			printk(KERN_ERR "fh, dma is not started: chip %d,"
+//					"dev %d", dev->chip->nr,
+//					dev->channel_id);
 			continue;
+		}
 //		spin_lock_irqsave(&fh->slock, flags);
 		if (list_empty(&fh->vidq_active)) {
 			spin_unlock_irqrestore(&fh->slock, flags);
@@ -508,6 +516,7 @@ static int video_open(struct file *file)
 	dev->fh = fh;
 	dev->dma_started = false;
 	dev->vb_count = 0;
+	dev->vb_lost = 0;
 
         mutex_lock(&chip->ring_lock);
         err = tw6869_ring_start(chip);

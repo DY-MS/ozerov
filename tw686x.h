@@ -301,6 +301,7 @@ struct tw686x_vdev {
 	void			   *fakevb_cpu;
 	dma_addr_t		   fakevb_dma;
 	int			   vb_count;
+	u32			   vb_lost;
 	struct timeval		   lastvb_ts, lastirq_ts;
 
 
