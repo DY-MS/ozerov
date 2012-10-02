@@ -108,6 +108,14 @@ static int tw6869_procfile_dmareg_write(struct file *file, const char *buffer,
 		return -EFAULT;
 	if (copy_from_user(tmp_buf, buffer, TW6869_PROC_DMA_LEN))
                 return -EFAULT;
+	if (tmp_buf[0] == 'r' && tmp_buf[1] == 'v' && tmp_buf[2] == 'a') {
+		spin_lock(&chip->slock);
+		dma_cmd = tw_read(TW6864_R_DMA_CMD);
+		tw_write(TW6864_R_DMA_CMD, 0);
+		tw_write(TW6864_R_DMA_CMD, dma_cmd);
+		spin_unlock(&chip->slock);
+		return count;
+	}
 	// s - Stop, r - Reset;
 	if (tmp_buf[0] != 'r' && tmp_buf[0] != 's') {
 		printk(KERN_INFO "wrong command");
@@ -123,7 +131,7 @@ static int tw6869_procfile_dmareg_write(struct file *file, const char *buffer,
 		printk(KERN_INFO "wrong channel");
 		return -EINVAL;
 	}
-	spin_lock(&chip->devrun_slock);
+	spin_lock(&chip->slock);
 	ch = tmp_buf[2] - '0';
 	if (tmp_buf[0] == 's') {
 		if (tmp_buf[1] == 'a') {
@@ -141,7 +149,7 @@ static int tw6869_procfile_dmareg_write(struct file *file, const char *buffer,
 		tw_write(TW6864_R_DMA_CMD, tmp);
 		tw_write(TW6864_R_DMA_CMD, dma_cmd);
 	}
-	spin_unlock(&chip->devrun_slock);
+	spin_unlock(&chip->slock);
 
         return count;
 }
@@ -431,6 +439,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 			printk(KERN_ERR "irq timeout, chip %d, dma_status %X, "
 					"dma_error %X, dma_cmd %X", chip->nr,
 					dma_status, dma_error, dma_cmd);
+			printk(KERN_ERR "std - %X", tw_read(TW6864_R_STDDETECT_0));
 			//DMA time out
 //			tw686x_video_resetdma(chip, dma_cmd);
 			//tw686x_alsa_resetdma(chip, dma_cmd);

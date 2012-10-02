@@ -167,9 +167,19 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 	tw_write(TW6864_R_LOOP_CTRL, 0xA5);
 	tw_write(TW6864_R_GPIO_REG, 0xFFFF0000);
 
+//	tmp = tw_read(TW6869_R_MISC_CTRLI);
+//	tw_write(TW6869_R_MISC_CTRLI, ~tmp);
+//	tw_write(TW6864_R_MISC_CTRLII2, 0xFF);
+//        tw_write(TW6869_R_VERTICAL_CTRLII, 0xFF);
+	tw_write(TW6864_R_STDDETECT_1, 0x84);
+	tw_write(TW6869_R_COMB_FILTER, 0xFF);
+
 	// auto selection pre filter control
  	tw_write(TW6864_R_HFLT1, 0x00);//0xBB);
  	tw_write(TW6864_R_HFLT2, 0x00);//0xBB);
+//        tw_write(TW6864_R_HFLT1, 0xBB);//0xBB);
+//        tw_write(TW6864_R_HFLT2, 0xBB);//0xBB);
+
 
 	return 0;
 }
