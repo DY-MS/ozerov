@@ -507,6 +507,9 @@ static int video_open(struct file *file)
         printk(KERN_ERR "in video open, chip %d, channel %d",
                         chip->nr, dev->channel_id);
 
+	if (dev->fh != NULL)
+		return -ENODEV;
+
 
 	// allocate + initialize per filehandle data
 	fh = kzalloc(sizeof(*fh), GFP_KERNEL);
@@ -1281,7 +1284,6 @@ int tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_status)
 //        tw6869_activate_vb(dev, (pb_status >> dev->channel_id) & 1);
 	tw6869_activate_vb(dev, dev->dma_pb);
 	dev->dma_pb = (dev->dma_pb + 1) % dev->buf_needs;
-//	printk(KERN_ERR "trying to wake up");
 	wake_up_interruptible_all(&chip->ring_thread_wait);
 	
 	return 0;
@@ -1418,6 +1420,7 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 	dev->fakevb_cpu = dma_alloc_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER, &dev->fakevb_dma, GFP_KERNEL);
 	if (dev->fakevb_cpu == NULL)
 		goto fail_unreg;
+	dev->fh == NULL;
 	
 //        printk(KERN_ERR "in initial register: cpu_p=%X cpu_b=%X dma_p=%X dma_b=%X size=TW6869_MAX_VIDEO_BUFFER", dev->cpu_p, dev->cpu_b, dev->dma_p, dev->dma_b);
 
