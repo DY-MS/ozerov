@@ -281,8 +281,9 @@ struct tw686x_vdev {
 
 	/* for dma buffer queue */
 	int                        buf_needs;
-	int                        pb_next;
-	int                        pb_curr;
+	int			   dma_pb;
+//	int                        pb_next;
+//	int                        pb_curr;
 	int                        dma_started;
 	int                        channel_id;
 	int                        field;

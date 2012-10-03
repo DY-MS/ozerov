@@ -454,6 +454,11 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 		fh->next_vb = (void *)dev->fakevb_dma;
                 tw686x_dev_set_dmabuf(dev, 0, &dev->fakevb_dma, true);
                 tw686x_dev_set_dmabuf(dev, 1, &dev->fakevb_dma, true);
+		if (dev->buf_needs == 4) {
+			tw686x_dev_set_dmabuf(dev, 2, &dev->fakevb_dma, true);
+			tw686x_dev_set_dmabuf(dev, 3, &dev->fakevb_dma, true);
+		}
+		dev->dma_pb = 0;
 		spin_lock(&dev->chip->devrun_slock);
                 dev->dma_started = true;
                 tw686x_dev_run(dev, true);
@@ -1273,7 +1278,9 @@ int tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_status)
 
 //	printk(KERN_ERR "IN VIDEO IRQ");
 	do_gettimeofday(&dev->lastirq_ts);
-        tw6869_activate_vb(dev, (pb_status >> dev->channel_id) & 1);
+//        tw6869_activate_vb(dev, (pb_status >> dev->channel_id) & 1);
+	tw6869_activate_vb(dev, dev->dma_pb);
+	dev->dma_pb = (dev->dma_pb + 1) % dev->buf_needs;
 //	printk(KERN_ERR "trying to wake up");
 	wake_up_interruptible_all(&chip->ring_thread_wait);
 	
