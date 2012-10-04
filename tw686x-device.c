@@ -163,7 +163,8 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 	tw_write(TW6869_R_AUDIO_GAIN_7, tmp);
 
 	// 0x26 will cause ch0 and ch1 have dma_error.
-	tw_write(TW6864_R_VERTICAL_CTRL, 0x00);
+	// original - 0
+	tw_write(TW6864_R_VERTICAL_CTRL, 0x0F);
 	tw_write(TW6864_R_LOOP_CTRL, 0xA5);
 	tw_write(TW6864_R_GPIO_REG, 0xFFFF0000);
 

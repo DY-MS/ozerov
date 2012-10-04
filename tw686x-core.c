@@ -631,14 +631,51 @@ static struct pci_device_id tw686x_pci_tbl[] = {
 MODULE_DEVICE_TABLE(pci, tw686x_pci_tbl);
 
 
+static pci_ers_result_t tw6869_error_detected(struct pci_dev *dev,
+                                              enum pci_channel_state state)
+{
+        printk(KERN_ERR "tw6869: PCI error\n");
+        if (state == pci_channel_io_perm_failure)
+                return PCI_ERS_RESULT_DISCONNECT;
+        if (state == pci_channel_io_frozen)
+                return PCI_ERS_RESULT_NEED_RESET;
+        return PCI_ERS_RESULT_CAN_RECOVER;
+}
+
+static pci_ers_result_t tw6869_link_reset(struct pci_dev *dev)
+{
+        printk(KERN_INFO "tw6869: link reset\n");
+        return 0;
+}
+
+static pci_ers_result_t tw6869_slot_reset(struct pci_dev *dev)
+{
+        printk(KERN_INFO "tw6869: slot reset\n");
+        return 0;
+}
+
+static void tw6869_resume(struct pci_dev *dev)
+{
+        printk(KERN_INFO  "tw6869: resume\n");
+}
+
+static struct pci_error_handlers tw6869_errors = {
+        .error_detected = tw6869_error_detected,
+        .link_reset = tw6869_link_reset,
+        .slot_reset = tw6869_slot_reset,
+        .resume = tw6869_resume,
+};
+
+
 static struct pci_driver tw686x_pci_driver = {
-	.name     = "tw6869",
-	.id_table = tw686x_pci_tbl,
-	.probe    = tw686x_initchip,
-	.remove   = __devexit_p(tw686x_finichip),
-	/* TODO */
-	.suspend  = NULL,
-	.resume   = NULL,
+        .name     = "tw6869",
+        .id_table = tw686x_pci_tbl,
+        .probe    = tw686x_initchip,
+        .remove   = __devexit_p(tw686x_finichip),
+        .err_handler = &tw6869_errors,
+        /* TODO */
+        .suspend  = NULL,
+        .resume   = NULL,
 };
 
 

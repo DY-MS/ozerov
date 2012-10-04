@@ -1420,7 +1420,7 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 	dev->fakevb_cpu = dma_alloc_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER, &dev->fakevb_dma, GFP_KERNEL);
 	if (dev->fakevb_cpu == NULL)
 		goto fail_unreg;
-	dev->fh == NULL;
+	dev->fh = NULL;
 	
 //        printk(KERN_ERR "in initial register: cpu_p=%X cpu_b=%X dma_p=%X dma_b=%X size=TW6869_MAX_VIDEO_BUFFER", dev->cpu_p, dev->cpu_b, dev->dma_p, dev->dma_b);
 
