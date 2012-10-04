@@ -164,7 +164,7 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 
 	// 0x26 will cause ch0 and ch1 have dma_error.
 	// original - 0
-	tw_write(TW6864_R_VERTICAL_CTRL, 0x0C);
+	tw_write(TW6864_R_VERTICAL_CTRL, 0xC0);
 	tw_write(TW6864_R_LOOP_CTRL, 0xA5);
 	tw_write(TW6864_R_GPIO_REG, 0xFFFF0000);
 
@@ -866,6 +866,7 @@ void tw686x_dev_set_dma(struct tw686x_vdev *dev, int width, int height,
 	int linepitch = linewidth;
 	int idx_begin = ch*TW686X_DMA_DESC_UNIT;
 	int idx_end = (ch+1) * TW686X_DMA_DESC_UNIT - 1;
+//       printk(KERN_ERR "in set dma is4CIF=%d, width=%d, height=%d, linewidth=%d", is4CIF, width, height, linewidth);
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d) is4CIF=%d\n", __func__, ch, is4CIF);
 
@@ -940,7 +941,7 @@ int tw686x_dev_set_dmabuf(struct tw686x_vdev *dev, int nbuf,
 	int ch = dev->channel_id;
 
 //	dvprintk(DPRT_LEVEL0, dev, "%s(n_buf=%d, buf=%d 0x%08x)\n", __func__, nbuf, vb->i, (u32)dma_addr);
-//	printk(KERN_ERR "IN DMABUF nbuf - %d, dma_addr - %X", nbuf, dma_addr);
+//	printk(KERN_ERR "IN DMABUF nbuf - %d, dma_addr - %X, field=%d", nbuf, dma_addr, dev->field);
 
 	if (V4L2_FIELD_HAS_BOTH(dev->field)) {
 		switch (nbuf) {

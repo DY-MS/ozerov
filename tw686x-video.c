@@ -372,6 +372,7 @@ static int buffer_setup(struct videobuf_queue *vq, unsigned int *count,
 
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(%d)\n", __func__, *count);
+	printk(KERN_ERR "in buffer setup");
 
 	*size = (fh->fmt->depth * fh->width * fh->height) >> 3;
 
@@ -525,6 +526,7 @@ static int video_open(struct file *file)
 	dev->dma_started = false;
 	dev->vb_count = 0;
 	dev->vb_lost = 0;
+	dev->buf_needs = 2;
 
         mutex_lock(&chip->ring_lock);
         err = tw6869_ring_start(chip);
@@ -695,6 +697,8 @@ static int vidioc_try_fmt_vid_cap(struct file *file, void *priv,
 	dvprintk(DPRT_LEVEL0, dev, "%s(fourcc=0x%x, field=%d, %dx%d)\n", __func__,
             f->fmt.pix.pixelformat, f->fmt.pix.field, f->fmt.pix.width, f->fmt.pix.height);
 
+        printk(KERN_ERR "in vidioc_try_fmt_vid_cap, width - %d, height - %d, field - %d", f->fmt.pix.width,  f->fmt.pix.height, f->fmt.pix.field);
+
 	fmt = format_by_fourcc(f->fmt.pix.pixelformat);
 	if (fmt == NULL)
 		return -EINVAL;
@@ -707,11 +711,11 @@ static int vidioc_try_fmt_vid_cap(struct file *file, void *priv,
 	if (f->fmt.pix.height == -1)
 		f->fmt.pix.height = fh->height;
 
-	if (V4L2_FIELD_ANY == field) {
-		field = (f->fmt.pix.height > maxh/2)
-			? V4L2_FIELD_INTERLACED
-			: V4L2_FIELD_BOTTOM;
-	}
+//	if (field == V4L2_FIELD_ANY) {
+	field = (f->fmt.pix.height > maxh/2)
+		? V4L2_FIELD_INTERLACED
+		: V4L2_FIELD_BOTTOM;
+//	}
 
 	switch (field) {
 	case V4L2_FIELD_TOP:
@@ -744,7 +748,7 @@ static int vidioc_try_fmt_vid_cap(struct file *file, void *priv,
 #endif
 	f->fmt.pix.bytesperline = (f->fmt.pix.width * fmt->depth) >> 3;
 	f->fmt.pix.sizeimage = f->fmt.pix.height * f->fmt.pix.bytesperline;
-//	printk(KERN_ERR "in vidioc_try_fmt_vid_cap, width - %d, height - %d", fh->height, fh->width);
+//	printk(KERN_ERR "in vidioc_try_fmt_vid_cap, width - %d, height - %d, field - %d", fh->width, fh->height, field);
 
 	return 0;
 }
@@ -757,6 +761,7 @@ static int vidioc_s_fmt_vid_cap(struct file *file, void *priv,
 	int err;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
+
 
 	err = vidioc_try_fmt_vid_cap(file, priv, f);
 	if (0 != err)
@@ -781,14 +786,14 @@ static int vidioc_s_fmt_vid_cap(struct file *file, void *priv,
 		 fh->width, fh->height, fh->vidq.field);
 
 	tw686x_dev_set_pixelformat(dev, f->fmt.pix.pixelformat);
-	tw686x_dev_set_size(dev, f->fmt.pix.width, f->fmt.pix.height);
+//	tw686x_dev_set_size(dev, f->fmt.pix.width, f->fmt.pix.height);
 
 #if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 #if(LINUX_VERSION_CODE < KERNEL_VERSION(2,6,35))
 	call_all(dev->chip, video, s_fmt, f);
 #endif
 #endif
-//	printk(KERN_ERR "setting format video, width - %d, height - %d", fh->width, fh->height);
+	printk(KERN_ERR "setting format video, width - %d, height - %d field=%d, buf_needs=%d", fh->width, fh->height, dev->field, dev->buf_needs);
 
 	return 0;
 }
