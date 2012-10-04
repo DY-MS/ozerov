@@ -135,10 +135,8 @@ extern unsigned int tw686x_debug;
 #define TW686X_MIN_BUFFER_COUNT	    5
 #define TW686X_DEFAULT_STANDARD     V4L2_STD_PAL
 #define TW686X_DEFAULT_WIDTH        704
-//#define TW686X_DEFAULT_HEIGHT       480
 #define TW686X_DEFAULT_HEIGHT	    576
-//#define TW686X_DEFAULT_WIDTH        352
-//#define TW686X_DEFAULT_HEIGHT       288
+#define TW686X_DEFAULT_FIELD        V4L2_FIELD_INTERLACED
 #define TW686X_REMOVE_BLACKSTRIPE   0 //(1 << 31)
 #define TW686X_VIDEO_SIZE(w,h)		((w) | ((h)<<16) | (1<<31))
 #define TW686X_VIDEO_SIZE_F2(w,h)	((w) | ((h)<<16))	//Field2 size,  Available only for Rev.B or later

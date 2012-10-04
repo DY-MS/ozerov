@@ -676,11 +676,11 @@ static int vidioc_g_fmt_vid_cap(struct file *file, void *priv,
 
 	f->fmt.pix.width = fh->width;
 	f->fmt.pix.height = fh->height;
-	f->fmt.pix.field = fh->vidq.field;
+	f->fmt.pix.field = dev->field;
 	f->fmt.pix.pixelformat = fh->fmt->fourcc;
 	f->fmt.pix.bytesperline = (f->fmt.pix.width * fh->fmt->depth) >> 3;
 	f->fmt.pix.sizeimage = f->fmt.pix.height * f->fmt.pix.bytesperline;
-//	printk(KERN_ERR "In get fmt vid cap: width=%d, height=%d, fourcc=%X, size=%d", fh->width, fh->height, fh->fmt->fourcc, f->fmt.pix.sizeimage);
+	printk(KERN_ERR "In get fmt vid cap: width=%d, height=%d, fourcc=%X, size=%d, field=%d", fh->width, fh->height, fh->fmt->fourcc, f->fmt.pix.sizeimage, f->fmt.pix.field);
 
 	return 0;
 }
@@ -697,13 +697,11 @@ static int vidioc_try_fmt_vid_cap(struct file *file, void *priv,
 	dvprintk(DPRT_LEVEL0, dev, "%s(fourcc=0x%x, field=%d, %dx%d)\n", __func__,
             f->fmt.pix.pixelformat, f->fmt.pix.field, f->fmt.pix.width, f->fmt.pix.height);
 
-        printk(KERN_ERR "in vidioc_try_fmt_vid_cap, width - %d, height - %d, field - %d", f->fmt.pix.width,  f->fmt.pix.height, f->fmt.pix.field);
-
 	fmt = format_by_fourcc(f->fmt.pix.pixelformat);
 	if (fmt == NULL)
 		return -EINVAL;
 
-	field = f->fmt.pix.field;
+//	field = f->fmt.pix.field;
 	maxw = norm_maxw(dev->tvnorm);
 	maxh = norm_maxh(dev->tvnorm);
 	if (f->fmt.pix.width == -1)
@@ -748,7 +746,7 @@ static int vidioc_try_fmt_vid_cap(struct file *file, void *priv,
 #endif
 	f->fmt.pix.bytesperline = (f->fmt.pix.width * fmt->depth) >> 3;
 	f->fmt.pix.sizeimage = f->fmt.pix.height * f->fmt.pix.bytesperline;
-//	printk(KERN_ERR "in vidioc_try_fmt_vid_cap, width - %d, height - %d, field - %d", fh->width, fh->height, field);
+	printk(KERN_ERR "in vidioc_try_fmt_vid_cap, width - %d, height - %d, field - %d", f->fmt.pix.width,  f->fmt.pix.height, f->fmt.pix.field);
 
 	return 0;
 }
@@ -771,12 +769,12 @@ static int vidioc_s_fmt_vid_cap(struct file *file, void *priv,
 	fh->width = f->fmt.pix.width;
 	fh->height = f->fmt.pix.height;
 	fh->bytesperline = f->fmt.pix.bytesperline;
-	fh->vidq.field = f->fmt.pix.field;
+//	fh->vidq.field = f->fmt.pix.field;
 	dev->fmt = fh->fmt;
 	dev->width = fh->width;
 	dev->height = fh->height;
 	dev->bytesperline = fh->bytesperline;
-	dev->field = fh->vidq.field;
+	dev->field = f->fmt.pix.field;
 	if (IS_TW686X_DMA_MODE_BLOCK)
 		dev->buf_needs = (V4L2_FIELD_HAS_BOTH(dev->field) ? 2 : 4);
 	else
@@ -1380,7 +1378,7 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 
 	// set default video params
 	dev->tvnorm = TW686X_DEFAULT_STANDARD;
-	dev->field = V4L2_FIELD_TOP;
+	dev->field = TW686X_DEFAULT_FIELD;
 	dev->width = TW686X_DEFAULT_WIDTH;
 	dev->height = TW686X_DEFAULT_HEIGHT;
 	dev->fmt = format_by_fourcc(V4L2_PIX_FMT_YUYV);
