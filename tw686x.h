@@ -44,7 +44,6 @@
 //#include "videobuf-dma-contig-tw.h"
 
 #define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 3)
-#define TW6869_RESETDMA     1
 
 #include "i2c-sw.h"
 
