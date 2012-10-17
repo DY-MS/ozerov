@@ -588,11 +588,13 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 		err = -EINVAL;
 		goto fail_unreg;
 	}
+/*
 	if (dma_set_mask(&pci_dev->dev, DMA_BIT_MASK(32))) {
 		printk(KERN_ERR "tw6869: No suitable DMA available");
 		err = -EINVAL;
                 goto fail_unreg;
 	}
+*/
 
 	/* print pci info */
 	pci_read_config_byte(pci_dev, PCI_CLASS_REVISION, &pci_rev);

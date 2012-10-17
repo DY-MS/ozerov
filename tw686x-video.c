@@ -207,12 +207,8 @@ static void tw6869_handle_ring(struct tw686x_chip *chip)
 	for (i=0; i<chip->vid_count; i++) {
 		dev = chip->vid_dev[i];
 		fh = dev->fh;
-		if (!dev->dma_started) {
-//			printk(KERN_ERR "fh, dma is not started: chip %d,"
-//					"dev %d", dev->chip->nr,
-//					dev->channel_id);
+		if (!dev->dma_started)
 			continue;
-		}
 		spin_lock_irqsave(&fh->slock, flags);
 		if (list_empty(&fh->vidq_active)) {
 			spin_unlock_irqrestore(&fh->slock, flags);
