@@ -28,8 +28,10 @@
 #include <linux/slab.h>
 #include <linux/interrupt.h>
 #include <linux/delay.h>
+#include <linux/aer.h>
 #include <asm/div64.h>
 #include <linux/proc_fs.h>
+#include <linux/pci.h>
 
 #include "tw686x-reg.h"
 #include "tw686x.h"
@@ -60,9 +62,13 @@ unsigned int tw686x_enable_msi = 1;
 module_param(tw686x_enable_msi, int, 0644);
 MODULE_PARM_DESC(tw686x_audio, "tw686x enable msi");
 
-unsigned int tw686x_reset_dma = 1;
+unsigned int tw686x_reset_dma = 0;
 module_param(tw686x_reset_dma, int, 0644);
 MODULE_PARM_DESC(tw686x_reset_dma, "tw686x reset dma on error");
+
+unsigned int tw686x_reset_interval = 0;
+module_param(tw686x_reset_interval, int, 0644);
+MODULE_PARM_DESC(tw686x_reset_interval, "tw686x reset dma interval");
 
 unsigned int tw686x_bcsi = 0;
 module_param(tw686x_bcsi, int, 0644);
@@ -76,9 +82,9 @@ DEFINE_MUTEX(tw686x_chiplist_lock);
 LIST_HEAD(tw686x_chiplist);
 
 static struct proc_dir_entry *tw6869_procfile_dir, *tw6869_procfile_dmareg,
-			     *tw6869_procfile_vb;
+			     *tw6869_procfile_vb, *tw6869_procfile_dmares;
 static int tw6869_procfile_dmareg_read(char *page, char **start, off_t offset,
-				int count, int *eof, void *data)
+				       int count, int *eof, void *data)
 {
 	int ret = 0;
 	u32 dma_cmd, dma_err, dma_ch_en, dma_conf;
@@ -90,7 +96,7 @@ static int tw6869_procfile_dmareg_read(char *page, char **start, off_t offset,
 	dma_err = tw_read(TW6864_R_DMA_INT_ERROR);
 	dma_ch_en = tw_read(TW6864_R_DMA_CHANNEL_ENABLE);
 	dma_conf = tw_read(TW6864_R_DMA_CONFIG);
-	ret = sprintf(page, "chip %d: dma_cmd=%X dma_err=%X "
+	ret = sprintf(page, "tw6869[%d]: dma_cmd=%X dma_err=%X "
 			    "dma_ch_en=%X, dma_conf=%X\n",
 			    chip->nr, (unsigned int)dma_cmd,
 			    (unsigned int)dma_err,
@@ -105,6 +111,7 @@ static int tw6869_procfile_dmareg_write(struct file *file, const char *buffer,
 {
 	int ch;
 	u32 dma_cmd, tmp;
+	unsigned long flags;
 	char tmp_buf[TW6869_PROC_DMA_LEN];
         struct tw686x_chip *chip = data;
 
@@ -112,12 +119,17 @@ static int tw6869_procfile_dmareg_write(struct file *file, const char *buffer,
 		return -EFAULT;
 	if (copy_from_user(tmp_buf, buffer, TW6869_PROC_DMA_LEN))
                 return -EFAULT;
+	// reset chip
 	if (tmp_buf[0] == 'r' && tmp_buf[1] == 'v' && tmp_buf[2] == 'a') {
-		spin_lock(&chip->slock);
+		printk(KERN_INFO "tw6869[%d]: rva", chip->nr);
+		spin_lock_irqsave(&chip->slock, flags);
 		dma_cmd = tw_read(TW6864_R_DMA_CMD);
-		tw_write(TW6864_R_DMA_CMD, 0);
+		tmp = dma_cmd & ~(0xFF);
+		tw_write(TW6864_R_DMA_CMD, tmp);
 		tw_write(TW6864_R_DMA_CMD, dma_cmd);
-		spin_unlock(&chip->slock);
+		spin_unlock_irqrestore(&chip->slock, flags);
+		if (chip->reset_time_interval)
+			do_gettimeofday(&chip->last_reset_time);
 		return count;
 	}
 	// s - Stop, r - Reset;
@@ -137,7 +149,8 @@ static int tw6869_procfile_dmareg_write(struct file *file, const char *buffer,
 	}
 	spin_lock(&chip->slock);
 	ch = tmp_buf[2] - '0';
-	if (tmp_buf[0] == 's') {
+	switch (tmp_buf[0]) {
+	case 's':
 		if (tmp_buf[1] == 'a') {
 //			chip->aud_dev->dma_started  &= ~(1<<ch);
 			tw686x_dev_run_audio(chip->aud_dev, false, ch);
@@ -145,16 +158,17 @@ static int tw6869_procfile_dmareg_write(struct file *file, const char *buffer,
 //			chip->vid_dev[ch]->dma_started = false;
 			tw686x_dev_run(chip->vid_dev[ch], false);
 		}
-	} else {
+		break;
+	case 'r':
 		if (tmp_buf[1] == 'a')
 			ch += TW686X_AUDIO_BEGIN;
 		dma_cmd = tw_read(TW6864_R_DMA_CMD);
 		tmp = dma_cmd & ~(1<<ch);
 		tw_write(TW6864_R_DMA_CMD, tmp);
 		tw_write(TW6864_R_DMA_CMD, dma_cmd);
+		break;
 	}
-	spin_unlock(&chip->slock);
-
+        spin_unlock(&chip->slock);
         return count;
 }
 
@@ -171,17 +185,55 @@ static int tw6869_procfile_vb_read(char *page, char **start, off_t offset,
                 return 0;
 	for (i=0; i<chip->vid_count; i++) {
 		dev = chip->vid_dev[i];
+		tw686x_video_status(dev);
 		ret += sprintf(page+ret, "video%d: vb_count=%d, vb_lost=%d, "
 					 "lastvb_ts=%ld, lastirq_ts=%ld, "
-					 "dma_started=%d\n",
+					 "vid_status=%X, dma_started=%d\n",
 				         i, dev->vb_count, dev->vb_lost,
 				         dev->lastvb_ts.tv_sec,
 				         dev->lastirq_ts.tv_sec,
+					 dev->vstatus,
 					 dev->dma_started);
 	}
         return ret;
 }
 
+
+static int tw6869_procfile_dmares_read(char *page, char **start, off_t offset,
+                                       int count, int *eof, void *data)
+{
+        int ret = 0;
+        struct tw686x_chip *chip = data;
+
+        if (offset > 0)
+                return 0;
+	ret = sprintf(page, "tw6869[%d]: reset_time_interval=%d "
+			    "last_reset_time=%ld\n",
+			    chip->nr,
+			    chip->reset_time_interval,
+			    chip->last_reset_time.tv_sec);
+        return ret;
+}
+
+
+static int tw6869_procfile_dmares_write(struct file *file, const char *buffer,
+                                        unsigned long count, void *data)
+{
+        struct tw686x_chip *chip = data;
+        long value = simple_strtol(buffer, NULL, 10);
+
+	if (value < 0) {
+		printk(KERN_ERR "value < 0");
+		return -EINVAL;
+	}
+	printk(KERN_INFO "tw6869[%d]: setting reset_time_interval=%ld\n",
+			 chip->nr, value);
+	chip->reset_time_interval = value;
+	if (chip->reset_time_interval)
+		do_gettimeofday(&chip->last_reset_time);
+
+        return count;
+}
 
 
 void tw686x_dmabuf_free(struct tw686x_chip *chip,
@@ -359,13 +411,6 @@ static void tw686x_unregister(struct tw686x_chip *chip)
 	release_mem_region(pci_resource_start(chip->pci, 0),
 			   pci_resource_len(chip->pci, 0));
 
-/*
-	if (chip->vid_count > 0) {
-		chip->dma_restart = 0;
-		del_timer(&chip->tm_assist);
-	}
-*/
-
 	for (i=0; i<chip->vid_count; i++)
         	if (chip->vid_dev[i]) {
 			tw686x_video_unregister( chip->vid_dev[i] );
@@ -384,90 +429,132 @@ static void tw686x_unregister(struct tw686x_chip *chip)
 	iounmap(chip->bmmio);
 }
 
+
 static irqreturn_t tw686x_irq(int irq, void *chip_id)
 {
 	struct tw686x_chip *chip = chip_id;
 	struct tw686x_vdev *vdev = NULL;
 	struct tw686x_adev *adev = NULL;
+	unsigned long flags;
 	int handled = 0;
 	int i;
-	u32 dma_status, pb_status, dma_error, dma_cmd;
+	u32 dma_status, pb_status, dma_error, dma_cmd, tmp;
 
-
-        spin_lock(&chip->slock);
+        spin_lock_irqsave(&chip->slock, flags);
+//        spin_lock(&chip->slock);
 	dma_status = tw_read(TW6864_R_DMA_INT_STATUS);
 	pb_status = tw_read(TW6864_R_DMA_PB_STATUS);
 	dma_error = tw_read(TW6864_R_DMA_INT_ERROR);
 	dma_cmd = tw_read(TW6864_R_DMA_CMD);
 
-
 	if ((dma_cmd & TW6864_R_DMA_CMD_RESETALL) && (dma_status || 
                                                       dma_error)) {
 //	        spin_lock(&chip->slock);
 		if (dma_error & (0xFF << 24)) {
-			if (tw686x_reset_dma) {
-				tw_write(TW6864_R_DMA_CMD, 0);
-				tw_write(TW6864_R_DMA_CMD, dma_cmd);
-				printk(KERN_ERR "tw6869 dma error: "
-                                       		"chip %d, dma_error %X: "
-						"reseting dma",
-                                          	chip->nr, dma_error);
-			} else {
-                                printk(KERN_ERR "tw6869 dma error: "
-                                                "chip %d, dma_error %X",
-                                                chip->nr, dma_error);
-			}
+			printk(KERN_INFO "tw6869[%d]: dma error %X",
+					chip->nr, dma_error);
 
-//			spin_lock(&chip->devrun_slock);
-//			tw_write(TW6864_R_SYS_SOFT_RST, 0x0F);
-//			tw_write(TW6864_R_DMA_CMD, 0);
-//			reseted = true;
-//			spin_unlock(&chip->devrun_slock);
 		}
 		for (i=0; i<chip->vid_count; i++) {
 			if (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i)) {
 				vdev = chip->vid_dev[i];
 				tw686x_video_irq(vdev, dma_status, pb_status);
 			}
-//			vdev = chip->vid_dev[i];
-//			if (reseted && vdev->dma_started) {
-//	                        spin_lock(&chip->devrun_slock);
-//				tw686x_dev_run(vdev, true);
-//				spin_unlock(&chip->devrun_slock);
-//			}
+			if (tw686x_reset_dma && (dma_error & (i<<24))) {
+				tmp = dma_cmd & ~(1<<i);
+				tw_write(TW6864_R_DMA_CMD, tmp);
+				tw_write(TW6864_R_DMA_CMD, dma_cmd);
+			}
 		}
 		for (i=0; i<chip->aud_count; i++) {
 			adev = chip->aud_dev;
 			if (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i +
                                          TW686X_AUDIO_BEGIN))
 				tw686x_alsa_irq(adev, dma_status, pb_status, i);
-//			if (reseted && (adev->dma_started & (1<<i))) {
-//				printk(KERN_ERR "alsa: dma_started - %X", adev->dma_started);
-//                               spin_lock(&chip->devrun_slock);
-//                               tw686x_dev_run_audio(adev, true, i);
-//                                spin_unlock(&chip->devrun_slock);
-//			}
 		}
 
 		if (dma_status & TW6864_R_DMA_INT_STATUS_TOUT) {
 			printk(KERN_ERR "irq timeout, chip %d, dma_status %X, "
 					"dma_error %X, dma_cmd %X", chip->nr,
 					dma_status, dma_error, dma_cmd);
-			printk(KERN_ERR "std - %X", tw_read(TW6864_R_STDDETECT_0));
-			//DMA time out
-//			tw686x_video_resetdma(chip, dma_cmd);
-			//tw686x_alsa_resetdma(chip, dma_cmd);
 		}
 
 		handled = 1;
 //		spin_unlock(&chip->slock);
 	}
-        spin_unlock(&chip->slock);
-
-//    printk(KERN_ERR "exit irq; dma status = %x", tw_read(TW6864_R_DMA_INT_STATUS));
+//        spin_unlock(&chip->slock);
+        spin_unlock_irqrestore(&chip->slock, flags);
 
 	return IRQ_RETVAL(handled);
 }
+
+
+int tw6869_chip_recover(struct tw686x_chip *chip)
+{
+        int i, err, flags;
+        u32 tmp;
+        struct tw686x_vdev *vdev;
+	struct tw686x_adev *adev;
+	struct tw686x_fh *fh;
+
+        printk(KERN_ERR "tw6869[%d]: recovering chip\n", chip->nr);
+        tw686x_dev_init(chip);
+        free_irq(chip->pci->irq, chip);
+        if (tw686x_enable_msi)
+                pci_disable_msi(chip->pci);
+
+        if (tw686x_enable_msi) {
+                err = pci_enable_msi(chip->pci);
+                if (err)
+                        printk(KERN_ERR "tw6869[%d]: failed  to "
+                                        "restore msi\n", chip->nr);
+                tmp = tw_read(TW6864_R_DMA_CONFIG);
+//                tmp &= 0xFFFFFF00;
+                tmp |= 0x2;
+                tw_write(TW6864_R_DMA_CONFIG, tmp);
+                flags = 0;
+	} else {
+		flags = IRQF_SHARED;
+	}
+
+        err = request_irq(chip->pci->irq, tw686x_irq,
+                          flags, chip->name, chip);
+        if (err < 0) {
+                printk(KERN_ERR "%s: can't get IRQ %d\n",
+                       chip->name, chip->pci->irq);
+        }
+
+
+        for (i=0; i<chip->vid_count; i++) {
+                vdev = chip->vid_dev[i];
+		fh = vdev->fh;
+		if (vdev->dma_started) {
+	                spin_lock(&vdev->chip->devrun_slock);
+			tw686x_dev_set_dma(vdev, fh->width, fh->height,
+					   (fh->width*fh->fmt->depth) >> 3);
+			tw686x_dev_set_framerate(vdev, vdev->framerate,
+						 fh->vidq.field);
+			tw686x_dev_set_pixelformat(vdev, fh->fmt->fourcc);
+			tw686x_dev_run(vdev, true);
+			spin_unlock(&vdev->chip->devrun_slock);
+		}
+        }
+	adev = chip->aud_dev;
+	tw686x_dev_set_audio(adev->chip, adev->rate, adev->bits, 1,
+			     adev->blksize);
+        for (i=0; i<chip->aud_count; i++)
+                if (adev->dma_started & (1<<i)) {
+                        spin_lock(&adev->chip->devrun_slock);
+			tw686x_dev_run_audio(adev, true, i);
+                        spin_unlock(&adev->chip->devrun_slock);
+                }
+        // reset dma timer
+        if (chip->reset_time_interval)
+                do_gettimeofday(&chip->last_reset_time);
+
+        return 0;
+}
+
 
 static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 				     const struct pci_device_id *pci_id)
@@ -515,7 +602,13 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 	       pci_name(pci_dev), pci_dev->bus->number, pci_rev, pci_dev->irq, pci_lat,
 	       (unsigned long long)pci_resource_start(pci_dev, 0));
 
+        /* AER (Advanced Error Reporting) hooks */
+        pci_enable_pcie_error_reporting(pci_dev);
+
 	pci_set_master(pci_dev);
+	// payload size
+//	err = pcie_set_mps(pci_dev, 128);
+
 	if (!pci_dma_supported(pci_dev, 0xffffffff)) {
 		printk("%s: Oops: no 32bit PCI DMA ???\n", chip->name);
 		err = -EIO;
@@ -561,8 +654,7 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
 	tw6869_procfile_dmareg->read_proc = tw6869_procfile_dmareg_read;
         tw6869_procfile_dmareg->write_proc = tw6869_procfile_dmareg_write;
 	tw6869_procfile_dmareg->data = chip;
-	// procfile reset dma
-//	tw6869_procfile_
+
 	// procfile vb
         tw6869_procfile_vb = create_proc_entry("vb", 0666, tw6869_procfile_dir);
         if (tw6869_procfile_vb == NULL) {
@@ -574,9 +666,29 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
         tw6869_procfile_vb->read_proc = tw6869_procfile_vb_read;
         tw6869_procfile_vb->data = chip;
 
+	// procfile dma reset
+        tw6869_procfile_dmares = create_proc_entry("dma_res", 0666, tw6869_procfile_dir);
+        if (tw6869_procfile_dmares == NULL) {
+                remove_proc_entry("dma_res", NULL);
+                printk(KERN_ALERT "Error: Could not initialize /proc/%s/%s\n",
+                       tw6869_procname, "dma_res");
+                return -ENOMEM;
+        }
+        tw6869_procfile_dmares->read_proc = tw6869_procfile_dmares_read;
+        tw6869_procfile_dmares->write_proc = tw6869_procfile_dmares_write;
+        tw6869_procfile_dmares->data = chip;
+
+	// reset dma timer
+	chip->reset_time_interval = tw686x_reset_interval;
+	if (chip->reset_time_interval)
+		do_gettimeofday(&chip->last_reset_time);
+
+
 #if(LINUX_VERSION_CODE <= KERNEL_VERSION(2,6,30))
 	pci_set_drvdata(pci_dev, chip);
 #endif
+        pci_save_state(pci_dev);
+        chip->pci_saved_state = pci_store_saved_state(pci_dev);
 
 	return 0;
 
@@ -605,9 +717,13 @@ static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 	sprintf(tw6869_procname_dir, "tw6869_%d", chip->nr);
 	remove_proc_entry("dma_reg", tw6869_procfile_dir);
         remove_proc_entry("vb", tw6869_procfile_dir);
+        remove_proc_entry("dma_res", tw6869_procfile_dir);
         remove_proc_entry(tw6869_procname_dir, NULL);
 
 	tw686x_shutdown(chip);
+
+        /* AER disable */
+        pci_disable_pcie_error_reporting(pci_dev);
 
 	pci_disable_device(pci_dev);
 #if(LINUX_VERSION_CODE <= KERNEL_VERSION(2,6,30))
@@ -628,6 +744,7 @@ static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 #if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 	v4l2_device_unregister(v4l2_dev);
 #endif
+	kfree(chip->pci_saved_state);
 	kfree(chip);
 }
 
@@ -651,32 +768,43 @@ static pci_ers_result_t tw6869_error_detected(struct pci_dev *dev,
         printk(KERN_ERR "tw6869: PCI error\n");
         if (state == pci_channel_io_perm_failure)
                 return PCI_ERS_RESULT_DISCONNECT;
-        if (state == pci_channel_io_frozen)
-                return PCI_ERS_RESULT_NEED_RESET;
-        return PCI_ERS_RESULT_CAN_RECOVER;
+//        if (state == pci_channel_io_frozen)
+	return PCI_ERS_RESULT_NEED_RESET;
+//        return PCI_ERS_RESULT_CAN_RECOVER;
 }
 
 static pci_ers_result_t tw6869_link_reset(struct pci_dev *dev)
 {
-        printk(KERN_INFO "tw6869: link reset\n");
+        printk(KERN_ERR "tw6869: link reset\n");
         return 0;
 }
 
 static pci_ers_result_t tw6869_slot_reset(struct pci_dev *dev)
 {
-        printk(KERN_INFO "tw6869: slot reset\n");
+        printk(KERN_ERR "tw6869: slot reset\n");
         return 0;
 }
 
+/*
+static pci_ers_result_t tw6869_reset_link(struct pci_dev *dev)
+{
+	printk(KERN_ERR "tw6869: reset link\n");
+	return PCI_ERS_RESULT_RECOVERED;
+}
+*/
+
 static void tw6869_resume(struct pci_dev *dev)
 {
-        printk(KERN_INFO  "tw6869: resume\n");
+        printk(KERN_ERR  "tw6869: resume\n");
 }
 
-static struct pci_error_handlers tw6869_errors = {
+
+/* PCI Error Recovery (ERS) */
+static struct pci_error_handlers tw6869_err_handler = {
         .error_detected = tw6869_error_detected,
         .link_reset = tw6869_link_reset,
         .slot_reset = tw6869_slot_reset,
+//	.reset_link = tw6869_reset_link;
         .resume = tw6869_resume,
 };
 
@@ -686,7 +814,7 @@ static struct pci_driver tw686x_pci_driver = {
         .id_table = tw686x_pci_tbl,
         .probe    = tw686x_initchip,
         .remove   = __devexit_p(tw686x_finichip),
-        .err_handler = &tw6869_errors,
+        .err_handler = &tw6869_err_handler,
         /* TODO */
         .suspend  = NULL,
         .resume   = NULL,

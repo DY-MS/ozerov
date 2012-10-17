@@ -43,7 +43,7 @@
 #include <sound/pcm.h>
 //#include "videobuf-dma-contig-tw.h"
 
-#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 3)
+#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 4)
 
 #include "i2c-sw.h"
 
@@ -226,11 +226,14 @@ struct tw686x_chip {
 	char                       name[32];
 	int                        nr;
 	u32                        dma_restart;
+	int			   reset_time_interval;
+	struct timeval		   last_reset_time;
 
 #if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 	struct v4l2_device         v4l2_dev;
 #endif
 	struct pci_dev             *pci;
+        struct pci_saved_state     *pci_saved_state;
 	__u8                       __iomem *bmmio;
 
 	/* i2c i/o */
@@ -240,9 +243,9 @@ struct tw686x_chip {
 
     struct tw686x_vdev         *vid_dev[TW686X_VIDEO_COUNT];
 	int                        vid_count;
-	struct timeval             daemon_tv;
-	int                        daemon_nr;
-	int                        daemon_tor;
+//	struct timeval             daemon_tv;
+//	int                        daemon_nr;
+//	int                        daemon_tor;
 
     struct tw686x_adev         *aud_dev;
 	int                        aud_count;
@@ -267,7 +270,7 @@ struct tw686x_vdev {
 	struct video_device        *video_dev;
 	struct tw686x_dmabuf       dma_vb[TW686X_BUFFER_COUNT];
 	struct tw686x_dmabuf       dma_desc[TW686X_DMA_DESC_NUM];
-	struct timer_list          tm_restart;
+//	struct timer_list          tm_restart;
 
 	/* various v4l controls */
 	v4l2_std_id	               tvnorm;
@@ -278,7 +281,7 @@ struct tw686x_vdev {
 
 	/* for dma buffer queue */
 	int                        buf_needs;
-	int			   dma_pb;
+//	int			   dma_pb;
 //	int                        pb_next;
 //	int                        pb_curr;
 	int                        dma_started;
@@ -301,6 +304,7 @@ struct tw686x_vdev {
 	int			   vb_count;
 	u32			   vb_lost;
 	struct timeval		   lastvb_ts, lastirq_ts;
+	bool			   dma_reset;
 
 
 };
@@ -371,6 +375,7 @@ extern struct list_head tw686x_chiplist;
 
 /* ----------------------------------------------------------- */
 /* tw686x-core.c                                               */
+int tw6869_chip_recover(struct tw686x_chip *chip);
 int tw686x_dmabuf_alloc(struct tw686x_chip *chip,
 		       struct tw686x_dmabuf *buf, unsigned int size);
 void tw686x_dmabuf_free(struct tw686x_chip *chip, struct tw686x_dmabuf *buf);
