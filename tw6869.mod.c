@@ -32,7 +32,6 @@ __attribute__((section("__versions"))) = {
 	{ 0xcce9ae2a, "snd_pcm_period_elapsed" },
 	{ 0xed4235aa, "snd_card_create" },
 	{ 0x748c98d5, "video_device_release" },
-	{ 0x2ec10284, "dma_set_mask" },
 	{ 0x4ed5e0d7, "v4l2_chip_match_host" },
 	{ 0x4d884691, "malloc_sizes" },
 	{ 0xb5dcab5b, "remove_wait_queue" },

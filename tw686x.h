@@ -43,7 +43,7 @@
 #include <sound/pcm.h>
 //#include "videobuf-dma-contig-tw.h"
 
-#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 4)
+#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 5)
 
 #include "i2c-sw.h"
 

@@ -38,8 +38,9 @@
 #include "tw686x-device.h"
 
 
-MODULE_DESCRIPTION("Driver for tw6864/68 based DVR cards");
-MODULE_AUTHOR("liran<jlee@techwellinc.com.cn>");
+MODULE_DESCRIPTION("Driver for tw6869 based DVR cards");
+MODULE_AUTHOR("Leonid Moiseev <Leonid.Moiseev@tns-global.ru>, "
+	      "liran<jlee@techwellinc.com.cn>");
 MODULE_LICENSE("GPL");
 
 unsigned int tw686x_debug;

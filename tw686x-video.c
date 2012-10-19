@@ -1424,9 +1424,11 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 
 	/* register v4l devices */
 	dev->video_dev = vfd;
-	err = video_register_device(dev->video_dev, VFL_TYPE_GRABBER, tw686x_vidcount++);
+	err = video_register_device(dev->video_dev, VFL_TYPE_GRABBER,
+				    tw686x_vidcount++);
 	if (err < 0) {
-		printk(KERN_INFO "%s: can't register video device %d\n", dev->chip->name, tw686x_vidcount);
+		printk(KERN_INFO "%s: can't register video device %d\n",
+				 dev->chip->name, tw686x_vidcount);
 		goto fail_unreg;
 	}
 #if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
@@ -1441,12 +1443,12 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 	tw686x_set_tvnorm(dev, dev->tvnorm);
 	tw686x_dev_set_mux(dev, 0);
 
-	dev->fakevb_cpu = dma_alloc_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER, &dev->fakevb_dma, GFP_KERNEL);
+	dev->fakevb_cpu = dma_alloc_coherent(&dev->chip->pci->dev,
+					     TW6869_MAX_VIDEO_BUFFER,
+					     &dev->fakevb_dma, GFP_KERNEL);
 	if (dev->fakevb_cpu == NULL)
 		goto fail_unreg;
 	dev->fh = NULL;
-	
-//        printk(KERN_ERR "in initial register: cpu_p=%X cpu_b=%X dma_p=%X dma_b=%X size=TW6869_MAX_VIDEO_BUFFER", dev->cpu_p, dev->cpu_b, dev->dma_p, dev->dma_b);
 
 	return 0;
 
@@ -1460,7 +1462,8 @@ void tw686x_video_unregister(struct tw686x_vdev *dev)
 	dvprintk(1, dev, "%s()\n", __func__);
 
 //	printk(KERN_ERR "in video unregister");
-	dma_free_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER, dev->fakevb_cpu, dev->fakevb_dma);
+	dma_free_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER,
+			  dev->fakevb_cpu, dev->fakevb_dma);
 	if (dev->video_dev) {
 		if (dev->video_dev->minor != -1)
 			video_unregister_device(dev->video_dev);
