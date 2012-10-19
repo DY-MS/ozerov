@@ -104,11 +104,13 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 	// CPU占用率100%时，这个值设大了可能会造成DMA timeout
 	tw_write(TW6864_R_DMA_INT_REF, 0x4c4b6/2);//0x4c4b6);
 //	tw_write(TW6864_R_DMA_INT_REF, 0); test - ?
-//	tw_write(TW6864_R_DMA_INT_REF, 0x3FFF); //test
+//	tw_write(TW6864_R_DMA_INT_REF, 0x3FFF); //sound sample problems
 
 	// enable vsync reset dma_operator fifo, INTx, MSI disabled,
 	// little endian, bad/vsync protection on
-	tmp = 0x00FF0004; //(TW6864_MAXSWITCH>1) ? 0x00000004 : 0x00FF0004;
+//	tmp = 0x00FF0004; //(TW6864_MAXSWITCH>1) ? 0x00000004 : 0x00FF0004;
+	tmp = 0x00FF00FC; //test
+	printk(KERN_ERR "TEST: TW6864_R_DMA_CONFIG=%X", tmp);
 	tw_write(TW6864_R_DMA_CONFIG, tmp);
 
 	tw_write(TW6864_R_DMA_CHANNEL_TIMEOUT,  0x3FFFFFFF);//0x14FF0FF0);//0x140c8b08);
@@ -190,9 +192,9 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 //        tw_write(TW6864_R_MISC_CTRLII2, 0xFF);
 
 
+//	TESTING BLOCK
 //	tw_write(TW6864_R_MISC_CTRLII2, 0xFF);
         tw_write(TW6869_R_VERTICAL_CTRLII, 0x00);
-	tw_write(TW6864_R_STDDETECT_1, 0x84);
 	tw_write(TW6869_R_COMB_FILTER, 0xFF);
 
 	// auto selection pre filter control

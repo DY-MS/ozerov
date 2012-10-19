@@ -83,7 +83,9 @@ DEFINE_MUTEX(tw686x_chiplist_lock);
 LIST_HEAD(tw686x_chiplist);
 
 static struct proc_dir_entry *tw6869_procfile_dir, *tw6869_procfile_dmareg,
-			     *tw6869_procfile_vb, *tw6869_procfile_dmares;
+			     *tw6869_procfile_vb, *tw6869_procfile_dmares,
+			     *tw6869_procfile_std;
+
 static int tw6869_procfile_dmareg_read(char *page, char **start, off_t offset,
 				       int count, int *eof, void *data)
 {
@@ -190,13 +192,77 @@ static int tw6869_procfile_vb_read(char *page, char **start, off_t offset,
 		ret += sprintf(page+ret, "video%d: vb_count=%d, vb_lost=%d, "
 					 "lastvb_ts=%ld, lastirq_ts=%ld, "
 					 "vid_status=%X, dma_started=%d\n",
-				         i, dev->vb_count, dev->vb_lost,
-				         dev->lastvb_ts.tv_sec,
+				         (chip->nr * 8) + i, dev->vb_count,
+					 dev->vb_lost, dev->lastvb_ts.tv_sec,
 				         dev->lastirq_ts.tv_sec,
 					 dev->vstatus,
 					 dev->dma_started);
 	}
         return ret;
+}
+
+
+static int tw6869_procfile_std_read(char *page, char **start, off_t offset,
+                                    int count, int *eof, void *data)
+{
+        int ret = 0;
+        int i;
+	u32 std;
+        struct tw686x_chip *chip = data;
+        struct tw686x_vdev *dev;
+
+        if (offset > 0)
+                return 0;
+        for (i=0; i<chip->vid_count; i++) {
+                dev = chip->vid_dev[i];
+                tw686x_video_status(dev);
+		if (i < 4)
+			std = tw_read(TW6864_R_CHANNEL(TW6864_R_STANDARD_0, i));
+		else
+			std = tw_read(TW6864_R_CHANNEL(TW6869_R_STANDARD_4, i-4));
+		std = std >> 4;
+		ret += sprintf(page+ret, "video%d: std=%d\n",
+					 (chip->nr * 8) + i, std);
+        }
+        return ret;
+}
+
+
+static int tw6869_procfile_std_write(struct file *file, const char *buffer,
+                                     unsigned long count, void *data)
+{
+        struct tw686x_chip *chip = data;
+        long value = simple_strtol(buffer, NULL, 10);
+	int ch, std, std_cur;
+
+        if (value < 1 || value > 72) {
+                printk(KERN_ERR "wrong value\n");
+                return -EINVAL;
+        }
+	ch = value/10;
+	std = value % 10;
+	if (std != 1 && std != 2) {
+		printk(KERN_ERR "wrong standart\n");
+		return -EINVAL;
+	}
+        printk(KERN_INFO "tw6869[%d]: video%d: setting std=%d\n",
+                         chip->nr, chip->nr*8 + ch, std);
+	if (ch < 4) {
+		std_cur = tw_read(TW6864_R_CHANNEL(TW6864_R_STANDARD_0, ch));
+		std_cur &= ~(0x7);
+		std_cur |= std;
+		tw_write(TW6864_R_CHANNEL(TW6864_R_STDDETECT_0, ch),
+					  0x80 | std);
+		tw_write(TW6864_R_CHANNEL(TW6864_R_STANDARD_0, ch), std_cur);
+	} else {
+                std_cur = tw_read(TW6864_R_CHANNEL(TW6869_R_STANDARD_4, ch));
+                std_cur &= ~(0x7);
+                std_cur |= std;
+		tw_write(TW6864_R_CHANNEL(TW6869_R_STDDETECT_4, ch-4), 0x80 | std);
+                tw_write(TW6864_R_CHANNEL(TW6869_R_STANDARD_4, ch-4), std_cur);
+	}
+
+        return count;
 }
 
 
@@ -669,6 +735,18 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
         tw6869_procfile_vb->read_proc = tw6869_procfile_vb_read;
         tw6869_procfile_vb->data = chip;
 
+	//procfile std
+        tw6869_procfile_std = create_proc_entry("std", 0666, tw6869_procfile_dir);
+        if (tw6869_procfile_vb == NULL) {
+                remove_proc_entry("std", NULL);
+                printk(KERN_ALERT "Error: Could not initialize /proc/%s/%s\n",
+                       tw6869_procname, "std");
+                return -ENOMEM;
+        }
+        tw6869_procfile_std->read_proc = tw6869_procfile_std_read;
+	tw6869_procfile_std->write_proc = tw6869_procfile_std_write;
+        tw6869_procfile_std->data = chip;
+
 	// procfile dma reset
         tw6869_procfile_dmares = create_proc_entry("dma_res", 0666, tw6869_procfile_dir);
         if (tw6869_procfile_dmares == NULL) {
@@ -720,6 +798,7 @@ static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 	sprintf(tw6869_procname_dir, "tw6869_%d", chip->nr);
 	remove_proc_entry("dma_reg", tw6869_procfile_dir);
         remove_proc_entry("vb", tw6869_procfile_dir);
+        remove_proc_entry("std", tw6869_procfile_dir);
         remove_proc_entry("dma_res", tw6869_procfile_dir);
         remove_proc_entry(tw6869_procname_dir, NULL);
 
