@@ -156,6 +156,8 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 	// Show Blue background if no signal
 	// Noisy color feature
 	tw_write(TW6864_R_MISC_CTRLII1, 0xE7);
+	//channels 5-8
+	tw_write(TW6864_R_MISC_CTRLII1 + 0x400, 0xE7);
 
 	tmp = 0x40;
 	tw_write(TW6869_R_AUDIO_GAIN_0, tmp);
