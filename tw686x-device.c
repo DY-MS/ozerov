@@ -59,7 +59,7 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 	}
 
 	//Software Reset
-//	tw_write(TW6864_R_SYS_SOFT_RST, 0x01);
+	tw_write(TW6864_R_SYS_SOFT_RST, 0x01);
 	tw_write(TW6864_R_SYS_SOFT_RST, 0x0F);
 
 	for (i=0; i<TW6864_MAX_NUM_SG_DMA; i++) {
@@ -94,36 +94,31 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 	}
 
 	// Reset Internal video decoders
-	tw_write(TW6864_R_AVSRST, 0x1F);
+	tw_write(TW6864_R_AVSRST, 0x3F);
 
 	// Reset all DMA channels
 	tw_write(TW6864_R_DMA_CMD, 0);
-	// Disable all DMA channels
 	tw_write(TW6864_R_DMA_CHANNEL_ENABLE, 0);
 	// Set INT interval for 2.0ms
 	// CPU占用率100%时，这个值设大了可能会造成DMA timeout
 	tw_write(TW6864_R_DMA_INT_REF, 0x4c4b6/2);//0x4c4b6);
-//	tw_write(TW6864_R_DMA_INT_REF, 0); test - ?
-//	tw_write(TW6864_R_DMA_INT_REF, 0x3FFF); //sound sample problems
 
 	// enable vsync reset dma_operator fifo, INTx, MSI disabled,
 	// little endian, bad/vsync protection on
 //	tmp = 0x00FF0004; //(TW6864_MAXSWITCH>1) ? 0x00000004 : 0x00FF0004;
-	tmp = 0x00FF00FC; //test
+	tmp = 0x00FF00FC; //test - works OK, have to check pointer status
 	printk(KERN_ERR "TEST: TW6864_R_DMA_CONFIG=%X", tmp);
 	tw_write(TW6864_R_DMA_CONFIG, tmp);
 
 	tw_write(TW6864_R_DMA_CHANNEL_TIMEOUT,  0x3FFFFFFF);//0x14FF0FF0);//0x140c8b08);
 
 	tmp = 0x15DC;	//512*(2*125)/(27*720/858)
-//	tmp = 0x0; // test -? 
-//	tmp = 0x144D; //test - ?
 //	tmp = 0x1388; //(40*125*22.5)/(27*720/864.0)
 	tw_write(TW6864_R_PHASE_REF_CONFIG, tmp);
 //	printk(KERN_ERR "phase ref=%X", tw_read(TW6864_R_PHASE_REF_CONFIG));
 
 	// default - 1?
-	tmp = 0;
+	tmp = 1;
 	tmp |= TW6864_R_VIDEO_CTRL1_STANDARDALL;	//pal, 4 D1 TDM format, 108MHz
 	tw_write(TW6864_R_VIDEO_CTRL1, tmp);
 
@@ -181,11 +176,12 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 //	tw_write(TW6864_R_VERTICAL_CTRL, 0xFB); //ползет вверх
 //	tw_write(TW6864_R_VERTICAL_CTRL, 0x26); //ползет вниз
 	tw_write(TW6864_R_VERTICAL_CTRL, 0x00);
+	printk(KERN_ERR "TEST: TW6864_R_VERTICAL_CTRL = %X", tw_read(TW6864_R_VERTICAL_CTRL));
 	tw_write(TW6864_R_LOOP_CTRL, 0xA5);
 	tw_write(TW6864_R_GPIO_REG, 0xFFFF0000);
 
 //	tw_write(TW6869_R_MISC_CTRLI, 0x00); // 4 квадрата на некоторых каналах
-	tw_write(TW6869_R_MISC_CTRLI, 0x1C);
+//	tw_write(TW6869_R_MISC_CTRLI, 0x1C);
 //	printk(KERN_ERR "R_MISC_CTRLI=%X", tw_read(TW6869_R_MISC_CTRLI));
 
 
@@ -194,7 +190,7 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 
 //	TESTING BLOCK
 //	tw_write(TW6864_R_MISC_CTRLII2, 0xFF);
-        tw_write(TW6869_R_VERTICAL_CTRLII, 0x00);
+//        tw_write(TW6869_R_VERTICAL_CTRLII, 0x00);
 	tw_write(TW6869_R_COMB_FILTER, 0xFF);
 
 	// auto selection pre filter control

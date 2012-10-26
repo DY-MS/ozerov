@@ -160,6 +160,7 @@ extern unsigned int tw686x_debug;
 #define TW686X_AUDIO_RATES		{8000, 16000, 32000, 48000}
 #define TW6869_MAX_VIDEO_BUFFER		TW686X_DEFAULT_WIDTH*TW686X_DEFAULT_HEIGHT*2
 #define TW6869_PROC_DMA_LEN		3
+#define TW6869_MIN_RESET_INTERVAL	10
 
 struct tw686x_fmt {
 	char  *name;
@@ -303,9 +304,9 @@ struct tw686x_vdev {
 	dma_addr_t		   fakevb_dma;
 	int			   vb_count;
 	u32			   vb_lost;
-	struct timeval		   lastvb_ts, lastirq_ts;
+	struct timeval		   lastvb_ts, lastirq_ts, last_reset_time;
 	bool			   dma_reset;
-
+	unsigned long 		   dma_err_count;
 
 };
 

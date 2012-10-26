@@ -193,7 +193,8 @@ static void tw6869_handle_ring(struct tw686x_chip *chip)
                 do_gettimeofday(&now);
                 if ((now.tv_sec - chip->last_reset_time.tv_sec) >
                     chip->reset_time_interval) {
-                        printk(KERN_DEBUG "tw6869[%d]: resetting dma", chip->nr);
+                        printk(KERN_DEBUG "tw6869[%d]: resetting dma\n",
+					  chip->nr);
                         spin_lock_irqsave(&chip->slock, flags);
                         dma_cmd = tw_read(TW6864_R_DMA_CMD);
 			tmp = dma_cmd & ~(0xFF);
@@ -223,6 +224,27 @@ static void tw6869_handle_ring(struct tw686x_chip *chip)
 		do_gettimeofday(&vb->ts);
 		wake_up(&vb->done);
 		do_gettimeofday(&dev->lastvb_ts);
+		// broken video, reset it
+/*
+		if (dev->dma_reset) {
+			do_gettimeofday(&now);
+			if ((now.tv_sec - dev->last_reset_time.tv_sec) >
+			    TW6869_MIN_RESET_INTERVAL) {
+				dev->dma_err_count++;
+				printk(KERN_DEBUG "tw6869[%d]: video%d: "
+						  "resetting dma\n",
+						  chip->nr, dev->channel_id);
+				spin_lock_irqsave(&chip->slock, flags);
+				dma_cmd = tw_read(TW6864_R_DMA_CMD);
+				tmp = dma_cmd & ~(1<<i);
+				tw_write(TW6864_R_DMA_CMD, tmp);
+				tw_write(TW6864_R_DMA_CMD, dma_cmd);
+				spin_unlock_irqrestore(&chip->slock, flags);
+				do_gettimeofday(&dev->last_reset_time);
+				dev->dma_reset = false;
+			}
+		}
+*/
 	}
 
 	return;
@@ -540,10 +562,12 @@ static int video_open(struct file *file)
 	file->private_data = fh;
 
 	do_gettimeofday(&chip->last_reset_time);
+	do_gettimeofday(&dev->last_reset_time);
 
 	dev->fh = fh;
 	dev->dma_started = false;
-//	dev->dma_reset = false;
+	dev->dma_reset = false;
+	dev->dma_err_count = 0;
 	dev->vb_count = 0;
 	dev->vb_lost = 0;
 	dev->buf_needs = 2;

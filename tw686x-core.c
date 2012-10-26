@@ -63,7 +63,7 @@ unsigned int tw686x_enable_msi = 1;
 module_param(tw686x_enable_msi, int, 0644);
 MODULE_PARM_DESC(tw686x_audio, "tw686x enable msi");
 
-unsigned int tw686x_reset_dma = 0;
+unsigned int tw686x_reset_dma = 1;
 module_param(tw686x_reset_dma, int, 0644);
 MODULE_PARM_DESC(tw686x_reset_dma, "tw686x reset dma on error");
 
@@ -269,16 +269,25 @@ static int tw6869_procfile_std_write(struct file *file, const char *buffer,
 static int tw6869_procfile_dmares_read(char *page, char **start, off_t offset,
                                        int count, int *eof, void *data)
 {
+	int i;
         int ret = 0;
         struct tw686x_chip *chip = data;
+	struct tw686x_vdev *dev;
 
         if (offset > 0)
                 return 0;
-	ret = sprintf(page, "tw6869[%d]: reset_time_interval=%d "
-			    "last_reset_time=%ld\n",
+	ret = sprintf(page, "tw6869[%d]: reset_time_interval=%d, "
+			    "last_reset_time=%ld, reset_on_error=%d\n",
 			    chip->nr,
 			    chip->reset_time_interval,
-			    chip->last_reset_time.tv_sec);
+			    chip->last_reset_time.tv_sec,
+			    tw686x_reset_dma);
+        for (i=0; i<chip->vid_count; i++) {
+                dev = chip->vid_dev[i];
+                ret += sprintf(page+ret, "video%d: dma_errors=%ld\n",
+                                         (chip->nr * 8) + i,
+					 dev->dma_err_count);
+        }
         return ret;
 }
 
@@ -517,20 +526,31 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	if ((dma_cmd & TW6864_R_DMA_CMD_RESETALL) && (dma_status || 
                                                       dma_error)) {
 //	        spin_lock(&chip->slock);
-		if (dma_error & (0xFF << 24)) {
-			printk(KERN_INFO "tw6869[%d]: dma error %X",
+/*
+		if (dma_error & (0xFFFF << 16)) {
+			printk(KERN_DEBUG "tw6869[%d]: dma error %X",
 					chip->nr, dma_error);
 
 		}
+*/
 		for (i=0; i<chip->vid_count; i++) {
 			if (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i)) {
 				vdev = chip->vid_dev[i];
 				tw686x_video_irq(vdev, dma_status, pb_status);
 			}
-			if (tw686x_reset_dma && (dma_error & (i<<24))) {
-				tmp = dma_cmd & ~(1<<i);
-				tw_write(TW6864_R_DMA_CMD, tmp);
-				tw_write(TW6864_R_DMA_CMD, dma_cmd);
+			if (dma_error & TW6864_R_DMA_VINT_PTR(i)) {
+				chip->vid_dev[i]->dma_err_count++;
+//				if (tw686x_reset_dma)
+//					chip->vid_dev[i]->dma_reset = true;
+/*
+				printk(KERN_ERR "tw6869[%d]: reset dma video%d, active_vb=%X, next_vb=%X",
+						chip->nr, i, chip->vid_dev[i]->fh->active_vb, chip->vid_dev[i]->fh->next_vb);
+*/
+				if (tw686x_reset_dma) {
+					tmp = dma_cmd & ~(1<<i);
+					tw_write(TW6864_R_DMA_CMD, tmp);
+					tw_write(TW6864_R_DMA_CMD, dma_cmd);
+				}
 			}
 		}
 		for (i=0; i<chip->aud_count; i++) {
