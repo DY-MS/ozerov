@@ -2,6 +2,7 @@
  * Driver for Techwell TW6864/68 based DVR cards
  *
  * (c) 2009-10 liran <jlee@techwellinc.com.cn> [Techwell China]
+ * 2012 Leonid Moiseev <Leonid.Moiseev@tns-global.ru>
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -41,9 +42,8 @@
 #include <media/videobuf-dma-contig.h>
 #include <sound/core.h>
 #include <sound/pcm.h>
-//#include "videobuf-dma-contig-tw.h"
 
-#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 5)
+#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 6)
 
 #include "i2c-sw.h"
 
@@ -52,6 +52,7 @@
 extern unsigned int tw686x_bcsi;	/* for BCSI */
 extern unsigned int tw686x_dmamode;
 extern unsigned int tw686x_debug;
+extern unsigned int tw686x_reset_dma;
 #define dprintk(level, chip, fmt, arg...)\
 	do { if (tw686x_debug >= level)\
 		printk(KERN_DEBUG "%s: " fmt, (chip)->name, ## arg);\
@@ -160,7 +161,6 @@ extern unsigned int tw686x_debug;
 #define TW686X_AUDIO_RATES		{8000, 16000, 32000, 48000}
 #define TW6869_MAX_VIDEO_BUFFER		TW686X_DEFAULT_WIDTH*TW686X_DEFAULT_HEIGHT*2
 #define TW6869_PROC_DMA_LEN		3
-#define TW6869_MIN_RESET_INTERVAL	10
 
 struct tw686x_fmt {
 	char  *name;
@@ -226,9 +226,6 @@ struct tw686x_chip {
 	/* pci i/o */
 	char                       name[32];
 	int                        nr;
-	u32                        dma_restart;
-	int			   reset_time_interval;
-	struct timeval		   last_reset_time;
 
 #if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 	struct v4l2_device         v4l2_dev;
@@ -244,16 +241,10 @@ struct tw686x_chip {
 
     struct tw686x_vdev         *vid_dev[TW686X_VIDEO_COUNT];
 	int                        vid_count;
-//	struct timeval             daemon_tv;
-//	int                        daemon_nr;
-//	int                        daemon_tor;
 
     struct tw686x_adev         *aud_dev;
 	int                        aud_count;
 	void			*proc_dir;
-
-    //assist timer, for video decoder status checking
-//	struct timer_list          tm_assist;
 };
 
 /* global device status */
@@ -271,7 +262,6 @@ struct tw686x_vdev {
 	struct video_device        *video_dev;
 	struct tw686x_dmabuf       dma_vb[TW686X_BUFFER_COUNT];
 	struct tw686x_dmabuf       dma_desc[TW686X_DMA_DESC_NUM];
-//	struct timer_list          tm_restart;
 
 	/* various v4l controls */
 	v4l2_std_id	               tvnorm;
@@ -282,9 +272,6 @@ struct tw686x_vdev {
 
 	/* for dma buffer queue */
 	int                        buf_needs;
-//	int			   dma_pb;
-//	int                        pb_next;
-//	int                        pb_curr;
 	int                        dma_started;
 	int                        channel_id;
 	int                        field;
@@ -316,7 +303,6 @@ struct tw686x_adev {
     struct snd_card *snd_card;
     struct snd_pcm *snd_pcm;
 
-//	struct mutex               lock;
 	spinlock_t                 *slock;
 
 	/* dsp */
@@ -326,28 +312,7 @@ struct tw686x_adev {
 	unsigned int               blksize;
 	unsigned int               bufsize;
 	int			dma_started;
-//	struct videobuf_dmabuf     dma;
-//	unsigned int               read_offset;
-//	struct snd_pcm_substream   *substream;
-
-//    unsigned int               dma_blk;
-//    unsigned int               pb_flag[TW686X_AUDIO_COUNT];
-//    unsigned int               period_idx[TW686X_AUDIO_COUNT];
 };
-
-/*
-struct tw686x_aparam {
-    int sample_rate;
-    int sample_bits;
-    int channels;
-    int blksize;
-};
-
-struct tw686x_adata {
-    unsigned char data[4092];
-    int len;
-};
-*/
 
 #if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 static inline struct tw686x_chip *to_tw686x(struct v4l2_device *v4l2_dev)

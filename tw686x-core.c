@@ -3,6 +3,7 @@
  * Driver for Techwell TW6864/68 based DVR cards
  *
  * (c) 2009-10 liran <jlee@techwellinc.com.cn> [Techwell China]
+ * 2012 Leonid Moiseev <Leonid.Moiseev@tns-global.ru>
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -61,15 +62,11 @@ MODULE_PARM_DESC(tw686x_audio_rate, "tw686x audio rate");
 
 unsigned int tw686x_enable_msi = 1;
 module_param(tw686x_enable_msi, int, 0644);
-MODULE_PARM_DESC(tw686x_audio, "tw686x enable msi");
+MODULE_PARM_DESC(tw686x_enable_msi, "tw686x enable msi");
 
 unsigned int tw686x_reset_dma = 1;
 module_param(tw686x_reset_dma, int, 0644);
 MODULE_PARM_DESC(tw686x_reset_dma, "tw686x reset dma on error");
-
-unsigned int tw686x_reset_interval = 0;
-module_param(tw686x_reset_interval, int, 0644);
-MODULE_PARM_DESC(tw686x_reset_interval, "tw686x reset dma interval");
 
 unsigned int tw686x_bcsi = 0;
 module_param(tw686x_bcsi, int, 0644);
@@ -115,6 +112,7 @@ static int tw6869_procfile_dmareg_write(struct file *file, const char *buffer,
 	int ch;
 	u32 dma_cmd, tmp;
 	unsigned long flags;
+	int i;
 	char tmp_buf[TW6869_PROC_DMA_LEN];
         struct tw686x_chip *chip = data;
 
@@ -131,8 +129,9 @@ static int tw6869_procfile_dmareg_write(struct file *file, const char *buffer,
 		tw_write(TW6864_R_DMA_CMD, tmp);
 		tw_write(TW6864_R_DMA_CMD, dma_cmd);
 		spin_unlock_irqrestore(&chip->slock, flags);
-		if (chip->reset_time_interval)
-			do_gettimeofday(&chip->last_reset_time);
+		for (i=0; i<chip->vid_count; i++) {
+			do_gettimeofday(&chip->vid_dev[i]->last_reset_time);
+		}
 		return count;
 	}
 	// s - Stop, r - Reset;
@@ -276,17 +275,16 @@ static int tw6869_procfile_dmares_read(char *page, char **start, off_t offset,
 
         if (offset > 0)
                 return 0;
-	ret = sprintf(page, "tw6869[%d]: reset_time_interval=%d, "
-			    "last_reset_time=%ld, reset_on_error=%d\n",
-			    chip->nr,
-			    chip->reset_time_interval,
-			    chip->last_reset_time.tv_sec,
-			    tw686x_reset_dma);
         for (i=0; i<chip->vid_count; i++) {
                 dev = chip->vid_dev[i];
-                ret += sprintf(page+ret, "video%d: dma_errors=%ld\n",
+                ret += sprintf(page+ret, "video%d: dma_reset=%d, "
+					 "last_reset_time=%ld, "
+					 "dma_errors=%ld, dma_started=%d\n",
                                          (chip->nr * 8) + i,
-					 dev->dma_err_count);
+					 dev->dma_reset,
+					 dev->last_reset_time.tv_sec,
+					 dev->dma_err_count,
+					 dev->dma_started);
         }
         return ret;
 }
@@ -296,18 +294,24 @@ static int tw6869_procfile_dmares_write(struct file *file, const char *buffer,
                                         unsigned long count, void *data)
 {
         struct tw686x_chip *chip = data;
+	int ch, dma_res;
         long value = simple_strtol(buffer, NULL, 10);
 
-	if (value < 0) {
-		printk(KERN_ERR "value < 0");
+	if (value < 0 || value > 71) {
+		printk(KERN_ERR "wrong value\n");
+		return -EINVAL;
+        }
+        ch = value/10;
+        dma_res = value % 10;
+
+	if (dma_res != 0 && dma_res != 1) {
+		printk(KERN_ERR "wrong value for dma_reset\n");
 		return -EINVAL;
 	}
-	printk(KERN_INFO "tw6869[%d]: setting reset_time_interval=%ld\n",
-			 chip->nr, value);
-	chip->reset_time_interval = value;
-	if (chip->reset_time_interval)
-		do_gettimeofday(&chip->last_reset_time);
-
+	printk(KERN_INFO "tw6869[%d]: video%d: setting dma_reset=%d\n",
+			 chip->nr, ch, dma_res);
+	chip->vid_dev[ch]->dma_reset = dma_res;
+	
         return count;
 }
 
@@ -526,27 +530,16 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	if ((dma_cmd & TW6864_R_DMA_CMD_RESETALL) && (dma_status || 
                                                       dma_error)) {
 //	        spin_lock(&chip->slock);
-/*
-		if (dma_error & (0xFFFF << 16)) {
-			printk(KERN_DEBUG "tw6869[%d]: dma error %X",
-					chip->nr, dma_error);
-
-		}
-*/
 		for (i=0; i<chip->vid_count; i++) {
 			if (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i)) {
 				vdev = chip->vid_dev[i];
 				tw686x_video_irq(vdev, dma_status, pb_status);
 			}
 			if (dma_error & TW6864_R_DMA_VINT_PTR(i)) {
-				chip->vid_dev[i]->dma_err_count++;
-//				if (tw686x_reset_dma)
-//					chip->vid_dev[i]->dma_reset = true;
-/*
-				printk(KERN_ERR "tw6869[%d]: reset dma video%d, active_vb=%X, next_vb=%X",
-						chip->nr, i, chip->vid_dev[i]->fh->active_vb, chip->vid_dev[i]->fh->next_vb);
-*/
-				if (tw686x_reset_dma) {
+				vdev = chip->vid_dev[i];
+				vdev->dma_err_count++;
+				if (vdev->dma_reset) {
+					do_gettimeofday(&vdev->last_reset_time);
 					tmp = dma_cmd & ~(1<<i);
 					tw_write(TW6864_R_DMA_CMD, tmp);
 					tw_write(TW6864_R_DMA_CMD, dma_cmd);
@@ -561,7 +554,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 		}
 
 		if (dma_status & TW6864_R_DMA_INT_STATUS_TOUT) {
-			printk(KERN_ERR "irq timeout, chip %d, dma_status %X, "
+			printk(KERN_INFO "irq timeout, chip %d, dma_status %X, "
 					"dma_error %X, dma_cmd %X", chip->nr,
 					dma_status, dma_error, dma_cmd);
 		}
@@ -635,9 +628,6 @@ int tw6869_chip_recover(struct tw686x_chip *chip)
 			tw686x_dev_run_audio(adev, true, i);
                         spin_unlock(&adev->chip->devrun_slock);
                 }
-        // reset dma timer
-        if (chip->reset_time_interval)
-                do_gettimeofday(&chip->last_reset_time);
 
         return 0;
 }
@@ -778,11 +768,6 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
         tw6869_procfile_dmares->read_proc = tw6869_procfile_dmares_read;
         tw6869_procfile_dmares->write_proc = tw6869_procfile_dmares_write;
         tw6869_procfile_dmares->data = chip;
-
-	// reset dma timer
-	chip->reset_time_interval = tw686x_reset_interval;
-	if (chip->reset_time_interval)
-		do_gettimeofday(&chip->last_reset_time);
 
 
 #if(LINUX_VERSION_CODE <= KERNEL_VERSION(2,6,30))

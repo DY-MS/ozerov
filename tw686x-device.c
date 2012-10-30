@@ -2,6 +2,7 @@
  * Driver for Techwell TW6864/68 based DVR cards
  *
  * (c) 2009-10 liran <jlee@techwellinc.com.cn> [Techwell China]
+ * 2012 Leonid Moiseev <Leonid.Moiseev@tns-global.ru>
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by

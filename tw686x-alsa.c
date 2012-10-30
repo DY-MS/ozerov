@@ -3,8 +3,7 @@
  * Driver for Intersil|Techwell TW6869 based DVR cards
  *
  * (c) 2011-12 liran <jli11@intersil.com> [Intersil|Techwell China]
- *
- *  Leonid Moiseev [TNS Russia]
+ * 2012 Leonid Moiseev <Leonid.Moiseev@tns-global.ru>
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -36,7 +35,7 @@
 #include "tw686x-reg.h"
 
 MODULE_DESCRIPTION("alsa driver module for tw6869 based DVR cards");
-MODULE_AUTHOR("Leonid Moiseev <Leonid.Moiseev@tns-global.ru>\n"
+MODULE_AUTHOR("Leonid Moiseev <Leonid.Moiseev@tns-global.ru>, "
               "liran <jli11@intersil.com>");
 MODULE_LICENSE("GPL");
 

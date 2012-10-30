@@ -2,6 +2,7 @@
  * Driver for Intersil|Techwell TW6869 based DVR cards
  *
  * (c) 2011-12 liran <jli11@intersil.com> [Intersil|Techwell China]
+ * 2012 Leonid Moiseev <Leonid.Moiseev@tns-global.ru>
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -35,7 +36,7 @@
 
 
 MODULE_DESCRIPTION("v4l2 driver module for tw686x based DVR cards");
-MODULE_AUTHOR("liran <jli11@intersil.com>");
+MODULE_AUTHOR("Leonid Moiseev <Leonid.Moiseev@tns-global.ru>, liran <jli11@intersil.com>");
 MODULE_LICENSE("GPL");
 
 static int tw686x_vidcount = 0;
@@ -179,31 +180,12 @@ static void tw6869_handle_ring(struct tw686x_chip *chip)
 	struct tw686x_vdev *dev;
 	struct tw686x_fh *fh;
 	struct videobuf_buffer *vb;
-	struct timeval now;
 	unsigned long flags = 0;
-	u32 dma_cmd, tmp;
 	int i;
 
 	// after aer recovery
 	if (tw_read(TW6864_R_DMA_CONFIG) == 0)
 		tw6869_chip_recover(chip);
-
-	// dma reset interval
-        if (chip->reset_time_interval) {
-                do_gettimeofday(&now);
-                if ((now.tv_sec - chip->last_reset_time.tv_sec) >
-                    chip->reset_time_interval) {
-                        printk(KERN_DEBUG "tw6869[%d]: resetting dma\n",
-					  chip->nr);
-                        spin_lock_irqsave(&chip->slock, flags);
-                        dma_cmd = tw_read(TW6864_R_DMA_CMD);
-			tmp = dma_cmd & ~(0xFF);
-                        tw_write(TW6864_R_DMA_CMD, tmp);
-                        tw_write(TW6864_R_DMA_CMD, dma_cmd);
-                        spin_unlock_irqrestore(&chip->slock, flags);
-			do_gettimeofday(&chip->last_reset_time);
-                }
-        }
 
 	for (i=0; i<chip->vid_count; i++) {
 		dev = chip->vid_dev[i];
@@ -224,27 +206,6 @@ static void tw6869_handle_ring(struct tw686x_chip *chip)
 		do_gettimeofday(&vb->ts);
 		wake_up(&vb->done);
 		do_gettimeofday(&dev->lastvb_ts);
-		// broken video, reset it
-/*
-		if (dev->dma_reset) {
-			do_gettimeofday(&now);
-			if ((now.tv_sec - dev->last_reset_time.tv_sec) >
-			    TW6869_MIN_RESET_INTERVAL) {
-				dev->dma_err_count++;
-				printk(KERN_DEBUG "tw6869[%d]: video%d: "
-						  "resetting dma\n",
-						  chip->nr, dev->channel_id);
-				spin_lock_irqsave(&chip->slock, flags);
-				dma_cmd = tw_read(TW6864_R_DMA_CMD);
-				tmp = dma_cmd & ~(1<<i);
-				tw_write(TW6864_R_DMA_CMD, tmp);
-				tw_write(TW6864_R_DMA_CMD, dma_cmd);
-				spin_unlock_irqrestore(&chip->slock, flags);
-				do_gettimeofday(&dev->last_reset_time);
-				dev->dma_reset = false;
-			}
-		}
-*/
 	}
 
 	return;
@@ -489,8 +450,9 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
         spin_lock_irqsave(&fh->slock, flags);
         vb->state = VIDEOBUF_QUEUED;
         if (!dev->dma_started) {
-		printk(KERN_ERR "starting DMA chip %d, channel %d",
-				dev->chip->nr, dev->channel_id);
+		printk(KERN_INFO "tw6869[%d]: video%d: DMA starting\n",
+				 dev->chip->nr,
+				 dev->chip->nr*8 + dev->channel_id);
 		fh->active_vb = (void *)dev->fakevb_dma;
 		fh->next_vb = (void *)dev->fakevb_dma;
                 tw686x_dev_set_dmabuf(dev, 0, &dev->fakevb_dma, true);
@@ -561,12 +523,11 @@ static int video_open(struct file *file)
 	fh->dev = dev;
 	file->private_data = fh;
 
-	do_gettimeofday(&chip->last_reset_time);
 	do_gettimeofday(&dev->last_reset_time);
 
 	dev->fh = fh;
 	dev->dma_started = false;
-	dev->dma_reset = false;
+	dev->dma_reset = tw686x_reset_dma;
 	dev->dma_err_count = 0;
 	dev->vb_count = 0;
 	dev->vb_lost = 0;
@@ -640,7 +601,6 @@ static ssize_t video_read(struct file *file, char __user *data,
 
 	if (res_locked(dev,RESOURCE_VIDEO))
 		return -EBUSY;
-	printk(KERN_ERR "in video read");
 
 	return videobuf_read_one(&fh->vidq, data, count, ppos,
 				 file->f_flags & O_NONBLOCK);
@@ -664,12 +624,12 @@ static int video_release(struct inode *inode, struct file *file)
 	struct tw686x_chip *chip = dev->chip;
 
 	dvprintk(DPRT_LEVEL0, dev, "%s()\n", __func__);
-	printk(KERN_ERR "in video_release chip %d, channel %d", chip->nr, dev->channel_id);
+	printk(KERN_INFO "tw6868[%d]: video%d: release\n",
+			 chip->nr, chip->nr * 8 + dev->channel_id);
 
 	/* stop video capture */
 	if (res_check(fh, RESOURCE_VIDEO)) {
 		res_free(dev,fh,RESOURCE_VIDEO);
-//		printk(KERN_ERR "STOP DMA in video release chip %d, channel %d", chip->nr, dev->channel_id);
 	        spin_lock(&dev->chip->devrun_slock);
 		dev->dma_started = false;
 		tw686x_dev_run(dev, false);
@@ -724,7 +684,6 @@ static int vidioc_g_fmt_vid_cap(struct file *file, void *priv,
 	f->fmt.pix.pixelformat = fh->fmt->fourcc;
 	f->fmt.pix.bytesperline = (f->fmt.pix.width * fh->fmt->depth) >> 3;
 	f->fmt.pix.sizeimage = f->fmt.pix.height * f->fmt.pix.bytesperline;
-//	printk(KERN_ERR "In get fmt vid cap: width=%d, height=%d, fourcc=%X, size=%d, field=%d", fh->width, fh->height, fh->fmt->fourcc, f->fmt.pix.sizeimage, f->fmt.pix.field);
 
 	return 0;
 }
@@ -790,7 +749,6 @@ static int vidioc_try_fmt_vid_cap(struct file *file, void *priv,
 #endif
 	f->fmt.pix.bytesperline = (f->fmt.pix.width * fmt->depth) >> 3;
 	f->fmt.pix.sizeimage = f->fmt.pix.height * f->fmt.pix.bytesperline;
-//	printk(KERN_ERR "in vidioc_try_fmt_vid_cap, width - %d, height - %d, field - %d", f->fmt.pix.width,  f->fmt.pix.height, f->fmt.pix.field);
 
 	return 0;
 }
@@ -828,14 +786,12 @@ static int vidioc_s_fmt_vid_cap(struct file *file, void *priv,
 		 fh->width, fh->height, fh->vidq.field);
 
 	tw686x_dev_set_pixelformat(dev, f->fmt.pix.pixelformat);
-//	tw686x_dev_set_size(dev, f->fmt.pix.width, f->fmt.pix.height);
 
 #if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 #if(LINUX_VERSION_CODE < KERNEL_VERSION(2,6,35))
 	call_all(dev->chip, video, s_fmt, f);
 #endif
 #endif
-//	printk(KERN_ERR "setting format video, width - %d, height - %d field=%d, buf_needs=%d", fh->width, fh->height, dev->field, dev->buf_needs);
 
 	return 0;
 }
@@ -941,7 +897,6 @@ static int vidioc_streamon(struct file *file, void *priv,
 	struct tw686x_vdev *dev = fh->dev;
 
 	dvprintk(1, dev, "%s()\n", __func__);
-//	printk(KERN_ERR "in streamon widht - %d, height - %d", fh->width, fh->height);
 
 	if (unlikely(fh->type != V4L2_BUF_TYPE_VIDEO_CAPTURE))
 		return -EINVAL;
@@ -1040,7 +995,6 @@ static int vidioc_enum_input(struct file *file, void *priv,
 		if ((vstatus & BIT(1)) != 0)
 			i->status |= V4L2_IN_ST_NO_COLOR;
 	}
-//	printk(KERN_ERR "video %d, in vidioc_enum_input", dev->channel_id);
 
 	return 0;
 }
@@ -1079,7 +1033,6 @@ static int vidioc_s_input(struct file *file, void *priv, unsigned int i)
 	dev->input = i;
 	tw686x_dev_set_mux(dev, i);
 	mutex_unlock(&dev->lock);
-//	printk(KERN_ERR "in set input, input=%d", i);
 
 	return 0;
 }
@@ -1097,7 +1050,6 @@ static int vidioc_queryctrl(struct file *file, void *priv,
 		return -EINVAL;
 	ctrl = ctrl_by_id(c->id);
 	*c = (NULL != ctrl) ? *ctrl : no_ctrl;
-//	printk(KERN_ERR "in query ctl, width - %d, height - %d", fh->width, fh->height);
 
 	return 0;
 }
@@ -1130,7 +1082,6 @@ static int vidioc_g_ctrl(struct file *file, void *priv,
 	}
 
 	dvprintk(DPRT_LEVEL0, dev, "%s(id=%x) return %d\n", __func__, c->id, c->value);
-//	printk(KERN_ERR "in g ctrl");
 
 	return 0;
 }
@@ -1188,7 +1139,6 @@ static int vidioc_s_ctrl(struct file *file, void *priv,
         break;
 	}
 	mutex_unlock(&dev->lock);
-//	printk(KERN_ERR "in s ctrl");
 
 	return 0;
 }
@@ -1225,7 +1175,6 @@ static int vidioc_g_register(struct file *file, void *priv,
 #endif
 
 	//dvprintk(1, dev, "%s(0x%08x) = 0x%08x\n", __func__, (u32)reg->reg, (u32)reg->val);
-//        printk(KERN_ERR "in video register");
 
 	return 0;
 }
@@ -1262,7 +1211,6 @@ static int vidioc_s_register(struct file *file, void *priv,
 #else
 	tw_write( reg->reg, reg->val );
 #endif
-//	printk(KERN_ERR "in s register");
 
 	return 0;
 }
@@ -1485,7 +1433,6 @@ void tw686x_video_unregister(struct tw686x_vdev *dev)
 {
 	dvprintk(1, dev, "%s()\n", __func__);
 
-//	printk(KERN_ERR "in video unregister");
 	dma_free_coherent(&dev->chip->pci->dev, TW6869_MAX_VIDEO_BUFFER,
 			  dev->fakevb_cpu, dev->fakevb_dma);
 	if (dev->video_dev) {
