@@ -153,11 +153,12 @@ extern unsigned int tw686x_reset_dma;
 
 
 #define TW686X_DEFAULT_AUDIO_RATE	16000
-#define TW686X_MAX_PERIOD_BYTES		4096
-#define TW686X_BLKSIZE			1024
+//#define TW686X_MAX_PERIOD_BYTES		4096
+#define TW686X_BLKSIZE			4096
 #define AUDIO_PERIODS_MAX		4
 #define TW686X_AUDIO_BITS		16
-#define TW686X_MAX_AUDIO_BUFFER		(TW686X_MAX_PERIOD_BYTES * AUDIO_PERIODS_MAX)
+#define TW686X_MAX_PERIOD_BYTES		(AUDIO_PERIODS_MAX * TW686X_BLKSIZE)
+#define TW686X_MAX_AUDIO_BUFFER		(TW686X_MAX_PERIOD_BYTES * TW686X_AUDIO_COUNT)
 #define TW686X_AUDIO_RATES		{8000, 16000, 32000, 48000}
 #define TW6869_MAX_VIDEO_BUFFER		TW686X_DEFAULT_WIDTH*TW686X_DEFAULT_HEIGHT*2
 #define TW6869_PROC_DMA_LEN		3
@@ -311,7 +312,9 @@ struct tw686x_adev {
 	unsigned int               blocks;
 	unsigned int               blksize;
 	unsigned int               bufsize;
-	int			dma_started;
+	int			   dma_started;
+	unsigned long long         period_elapsed_count[TW686X_AUDIO_COUNT];
+	unsigned long		   period_max_time[TW686X_AUDIO_COUNT];
 };
 
 #if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))

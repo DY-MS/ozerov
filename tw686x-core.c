@@ -80,8 +80,8 @@ DEFINE_MUTEX(tw686x_chiplist_lock);
 LIST_HEAD(tw686x_chiplist);
 
 static struct proc_dir_entry *tw6869_procfile_dir, *tw6869_procfile_dmareg,
-			     *tw6869_procfile_vb, *tw6869_procfile_dmares,
-			     *tw6869_procfile_std;
+			     *tw6869_procfile_vb, *tw6869_procfile_audio,
+			     *tw6869_procfile_dmares, *tw6869_procfile_std;
 
 static int tw6869_procfile_dmareg_read(char *page, char **start, off_t offset,
 				       int count, int *eof, void *data)
@@ -198,6 +198,32 @@ static int tw6869_procfile_vb_read(char *page, char **start, off_t offset,
 					 dev->dma_started);
 	}
         return ret;
+}
+
+
+static int tw6869_procfile_audio_read(char *page, char **start, off_t offset,
+				      int count, int *eof, void *data)
+{
+	int i;
+	int ret = 0;
+	struct timeval time;
+	struct tw686x_chip *chip = data;
+	struct tw686x_adev *dev;
+
+	if (offset > 0)
+		return 0;
+	dev = chip->aud_dev;
+	do_gettimeofday(&time);
+	for (i=0; i<chip->aud_count; i++) {
+		ret += sprintf(page+ret, "audio%d: time=%ld.%d, "
+					 "period_max_time=%ld, "
+					 "period_elapsed_count=%lld\n",
+					 (chip->nr * 8) + i,
+					 time.tv_sec, (int)(time.tv_usec/1000),
+					 dev->period_max_time[i],
+					 dev->period_elapsed_count[i]);
+	}
+	return ret;
 }
 
 
@@ -745,6 +771,18 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
         tw6869_procfile_vb->read_proc = tw6869_procfile_vb_read;
         tw6869_procfile_vb->data = chip;
 
+	// procfile audio
+	tw6869_procfile_audio = create_proc_entry("audio", 0666, tw6869_procfile_dir);
+	if (tw6869_procfile_audio == NULL) {
+		remove_proc_entry("audio", NULL);
+		printk(KERN_ALERT "Error: Could not initialize /proc/%s/%s\n",
+		       tw6869_procname, "audio");
+                return -ENOMEM;
+        }
+        tw6869_procfile_audio->read_proc = tw6869_procfile_audio_read;
+        tw6869_procfile_audio->data = chip;
+
+
 	//procfile std
         tw6869_procfile_std = create_proc_entry("std", 0666, tw6869_procfile_dir);
         if (tw6869_procfile_vb == NULL) {
@@ -803,6 +841,7 @@ static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 	sprintf(tw6869_procname_dir, "tw6869_%d", chip->nr);
 	remove_proc_entry("dma_reg", tw6869_procfile_dir);
         remove_proc_entry("vb", tw6869_procfile_dir);
+	remove_proc_entry("audio", tw6869_procfile_dir);
         remove_proc_entry("std", tw6869_procfile_dir);
         remove_proc_entry("dma_res", tw6869_procfile_dir);
         remove_proc_entry(tw6869_procname_dir, NULL);

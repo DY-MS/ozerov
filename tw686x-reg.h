@@ -381,8 +381,15 @@
 #define TW6864_R_COLORKILL_HY				0x610	//0x184
 #define TW6864_R_VERTICAL_CTRL				0x63C	//0x18F
 // added
+#define TW6869_R_ANALOG_CTRL_REG			0x604	//0x181
+#define TW6869_R_ANALOG_CTRL_REGII                      0x608   //0x182
+#define TW6869_R_WHITE_PEAK				0x628   //0x18A
+#define TW6869_R_SYNC_AMPLITUDE				0x630	//0x18C
+#define TW6869_R_SYNC_MISS_COUNT                        0x634   //0x18D
+#define TW6869_R_CLAMP_POSITION                         0x638   //0x18E
 #define TW6869_R_VERTICAL_CTRLII			0x640	//0x190
-#define TW6869_R_COMB_FILTER				0x644	//0x192
+#define TW6869_R_COMB_FILTER				0x648	//0x192
+#define TW6869_R_LUMA_AND_HFILTER			0x64C	//0x193
 #define TW6869_R_MISC_CTRLI				0x650	//0x194
 
 
@@ -395,6 +402,10 @@
 #define TW6869_R_AUDIO_GAIN_1				0x744	//0x1D1
 #define TW6869_R_AUDIO_GAIN_2				0x748	//0x1D2
 #define TW6869_R_AUDIO_GAIN_3				0x74C	//0x1D3
+
+#define TW6869_R_AUDIO_DET_PER1				0x784   //0x1E1
+#define TW6869_R_AUDIO_DET_PER2                         0x788   //0x1E1
+#define TW6869_R_AUDIO_DET_PER3                         0x78C   //0x1E1
 
 #define TW6864_R_VSTATUS(ch)				(TW6864_R_VSTATUS_0 + (ch)*0x40)
 #define TW6864_R_BRIGHT(ch)					(TW6864_R_BRIGHT_0 + (ch)*0x40)
