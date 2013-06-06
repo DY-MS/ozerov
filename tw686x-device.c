@@ -211,9 +211,9 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 //	tw_write(TW6864_R_MISC_CTRLII2, 0xFF);
 //        tw_write(TW6869_R_VERTICAL_CTRLII, 0x00);
 //	tw_write(TW6869_R_COMB_FILTER, 0xFF);
-	tw_write(TW6869_R_SYNC_MISS_COUNT, 0xFF);
-	tw_write(TW6869_R_SYNC_AMPLITUDE, 0x00);
-	tw_write(TW6869_R_VERTICAL_CTRLII, 0xFF);
+//	tw_write(TW6869_R_SYNC_MISS_COUNT, 0xFF);
+//	tw_write(TW6869_R_SYNC_AMPLITUDE, 0x00);
+//	tw_write(TW6869_R_VERTICAL_CTRLII, 0xFF);
 	printk(KERN_ERR "R_SYNC_MISS=%X", tw_read(TW6869_R_SYNC_MISS_COUNT));
         printk(KERN_ERR "R_SYNC_AMPL=%X", tw_read(TW6869_R_SYNC_AMPLITUDE));
         printk(KERN_ERR "VERT_CTRLII=%X", tw_read(TW6869_R_VERTICAL_CTRLII));

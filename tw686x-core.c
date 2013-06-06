@@ -81,7 +81,8 @@ LIST_HEAD(tw686x_chiplist);
 
 static struct proc_dir_entry *tw6869_procfile_dir, *tw6869_procfile_dmareg,
 			     *tw6869_procfile_vb, *tw6869_procfile_audio,
-			     *tw6869_procfile_dmares, *tw6869_procfile_std;
+			     *tw6869_procfile_dmares, *tw6869_procfile_std,
+			     *tw6869_procfile_debug;
 
 static int tw6869_procfile_dmareg_read(char *page, char **start, off_t offset,
 				       int count, int *eof, void *data)
@@ -216,11 +217,9 @@ static int tw6869_procfile_audio_read(char *page, char **start, off_t offset,
 	do_gettimeofday(&time);
 	for (i=0; i<chip->aud_count; i++) {
 		ret += sprintf(page+ret, "audio%d: time=%ld.%d, "
-					 "period_max_time=%ld, "
 					 "period_elapsed_count=%lld\n",
 					 (chip->nr * 8) + i,
 					 time.tv_sec, (int)(time.tv_usec/1000),
-					 dev->period_max_time[i],
 					 dev->period_elapsed_count[i]);
 	}
 	return ret;
@@ -379,11 +378,58 @@ int tw686x_dmabuf_alloc(struct tw686x_chip *chip,
 		buf->dma  = dma;
 		buf->size = size;
 		dprintk(DPRT_LEVEL0, chip, "dmamem alloc dma=%lx cpu=%p " 
-                        "size=%d\n", (unsigned long)dma, cpu, size);
+			"size=%d\n", (unsigned long)dma, cpu, size);
 	}
 	memset(buf->cpu,0,buf->size);
 	return 0;
 }
+
+
+static int tw6869_procfile_debug_read(char *page, char **start, off_t offset,
+				      int count, int *eof, void *data)
+{
+	int ret = 0;
+	struct tw686x_chip *chip = data;
+	struct timeval time;
+
+	if (offset > 0)
+		return 0;
+	do_gettimeofday(&time);
+	ret = sprintf(page, "tw6869[%d]: time=%ld:%d, vid_status=%X,%X,%X,%X,%X,%X,%X,%X "
+			    "chip_status2=%X,%X,%X,%X,%X,%X,%X,%X "
+			    "vid_standard=%X,%X,%X,%X,%X,%X,%X,%X "
+			    "misc_ctrl2=%X,%X\n",
+			    (chip->nr),
+			    time.tv_sec, (int)(time.tv_usec/1000),
+			    tw_read(TW6864_R_VSTATUS_0),
+			    tw_read(TW6864_R_VSTATUS_1),
+			    tw_read(TW6864_R_VSTATUS_2),
+			    tw_read(TW6864_R_VSTATUS_3),
+			    tw_read(TW6864_R_VSTATUS_0 + 0x400),
+			    tw_read(TW6864_R_VSTATUS_1 + 0x400),
+			    tw_read(TW6864_R_VSTATUS_2 + 0x400),
+			    tw_read(TW6864_R_VSTATUS_3 + 0x400),
+			    tw_read(TW6864_R_CHIPSTATUSII_0),
+			    tw_read(TW6864_R_CHIPSTATUSII_1),
+			    tw_read(TW6864_R_CHIPSTATUSII_2),
+			    tw_read(TW6864_R_CHIPSTATUSII_3),
+			    tw_read(TW6864_R_CHIPSTATUSII_0 + 0x400),
+			    tw_read(TW6864_R_CHIPSTATUSII_1 + 0x400),
+			    tw_read(TW6864_R_CHIPSTATUSII_2 + 0x400),
+			    tw_read(TW6864_R_CHIPSTATUSII_3 + 0x400),
+			    tw_read(TW6864_R_STANDARD_0),
+			    tw_read(TW6864_R_STANDARD_1),
+			    tw_read(TW6864_R_STANDARD_2),
+			    tw_read(TW6864_R_STANDARD_3),
+			    tw_read(TW6864_R_STANDARD_0 + 0x400),
+			    tw_read(TW6864_R_STANDARD_1 + 0x400),
+			    tw_read(TW6864_R_STANDARD_2 + 0x400),
+			    tw_read(TW6864_R_STANDARD_3 + 0x400),
+			    tw_read(TW6864_R_MISC_CTRLII2),
+			    tw_read(TW6864_R_MISC_CTRLII2 + 0x400));
+	return ret;
+}
+
 
 static void tw686x_shutdown(struct tw686x_chip *chip)
 {
@@ -546,7 +592,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	int i;
 	u32 dma_status, pb_status, dma_error, dma_cmd, tmp;
 
-        spin_lock_irqsave(&chip->slock, flags);
+	spin_lock_irqsave(&chip->slock, flags);
 //        spin_lock(&chip->slock);
 	dma_status = tw_read(TW6864_R_DMA_INT_STATUS);
 	pb_status = tw_read(TW6864_R_DMA_PB_STATUS);
@@ -589,7 +635,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 //		spin_unlock(&chip->slock);
 	}
 //        spin_unlock(&chip->slock);
-        spin_unlock_irqrestore(&chip->slock, flags);
+	spin_unlock_irqrestore(&chip->slock, flags);
 
 	return IRQ_RETVAL(handled);
 }
@@ -609,6 +655,7 @@ int tw6869_chip_recover(struct tw686x_chip *chip)
         if (tw686x_enable_msi)
                 pci_disable_msi(chip->pci);
 
+	flags = 0;
         if (tw686x_enable_msi) {
                 err = pci_enable_msi(chip->pci);
                 if (err)
@@ -618,9 +665,8 @@ int tw6869_chip_recover(struct tw686x_chip *chip)
 //                tmp &= 0xFFFFFF00;
                 tmp |= 0x2;
                 tw_write(TW6864_R_DMA_CONFIG, tmp);
-                flags = 0;
 	} else {
-		flags = IRQF_SHARED;
+		flags |= IRQF_SHARED;
 	}
 
         err = request_irq(chip->pci->irq, tw686x_irq,
@@ -808,6 +854,18 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
         tw6869_procfile_dmares->data = chip;
 
 
+        // procfile debug
+	tw6869_procfile_debug = create_proc_entry("debug", 0666, tw6869_procfile_dir);
+	if (tw6869_procfile_debug == NULL) {
+		remove_proc_entry("debug", NULL);
+		printk(KERN_ALERT "Error: Could not initialize /proc/%s/%s\n",
+		       tw6869_procname, "debug");
+		return -ENOMEM;
+	}
+	tw6869_procfile_debug->read_proc = tw6869_procfile_debug_read;
+	tw6869_procfile_debug->data = chip;
+
+
 #if(LINUX_VERSION_CODE <= KERNEL_VERSION(2,6,30))
 	pci_set_drvdata(pci_dev, chip);
 #endif
@@ -845,6 +903,7 @@ static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
         remove_proc_entry("std", tw6869_procfile_dir);
         remove_proc_entry("dma_res", tw6869_procfile_dir);
         remove_proc_entry(tw6869_procname_dir, NULL);
+	remove_proc_entry("debug", tw6869_procfile_dir);
 
 	tw686x_shutdown(chip);
 

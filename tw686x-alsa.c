@@ -90,8 +90,6 @@ void tw686x_alsa_irq(struct tw686x_adev *dev, u32 dma_status, u32 pb_status, int
 	struct snd_pcm_substream *ss;
 	struct tw686x_pcm *pcm;
 	int pb;
-	struct timeval time1, time2;
-	long unsigned int tdiff;
 
 	for (ss = pstr->substream; ss != NULL; ss = ss->next)
 		if (snd_pcm_substream_chip(ss) != NULL && snd_pcm_substream_chip(ss) != dev
@@ -116,16 +114,7 @@ void tw686x_alsa_irq(struct tw686x_adev *dev, u32 dma_status, u32 pb_status, int
 	tw686x_dev_set_adma_buffer(dev, pcm->dma, pb, ch);
 
 	dev->period_elapsed_count[ch]++;
-	do_gettimeofday(&time1);
 	snd_pcm_period_elapsed(ss);
-	do_gettimeofday(&time2);
-        if (time1.tv_sec < time2.tv_sec)
-                tdiff = 1000000;
-	else
-		tdiff = 0;
-	tdiff += time2.tv_usec - time1.tv_usec;
-	if (tdiff > dev->period_max_time[ch])
-		dev->period_max_time[ch] = tdiff;
 }
 
 
@@ -190,7 +179,7 @@ static struct snd_pcm_hardware snd_card_tw686x_capture = {
 	.period_bytes_min 	= TW686X_BLKSIZE,
 	.period_bytes_max 	= TW686X_BLKSIZE,
 	.periods_min		= AUDIO_PERIODS_MAX,
-	.periods_max 		= AUDIO_PERIODS_MAX,
+	.periods_max 		= AUDIO_PERIODS_MAX
 /*
         .channels_min           = 1,
         .channels_max           = 1,
@@ -271,7 +260,6 @@ static int snd_card_tw686x_capture_open(struct snd_pcm_substream * substream)
 
 	for (i=0; i<dev->chip->aud_count; i++) {
 		dev->period_elapsed_count[i] = 0;
-		dev->period_max_time[i] = 0;
 	}
 
 /*
