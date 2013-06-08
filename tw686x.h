@@ -43,7 +43,7 @@
 #include <sound/core.h>
 #include <sound/pcm.h>
 
-#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 6)
+#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 7)
 
 #include "i2c-sw.h"
 
@@ -53,6 +53,9 @@ extern unsigned int tw686x_bcsi;	/* for BCSI */
 extern unsigned int tw686x_dmamode;
 extern unsigned int tw686x_debug;
 extern unsigned int tw686x_reset_dma;
+extern unsigned int tw686x_bs_on_num;
+extern unsigned int tw686x_bs_off_num;
+extern unsigned int tw686x_bs_coef;
 #define dprintk(level, chip, fmt, arg...)\
 	do { if (tw686x_debug >= level)\
 		printk(KERN_DEBUG "%s: " fmt, (chip)->name, ## arg);\
@@ -144,6 +147,10 @@ extern unsigned int tw686x_reset_dma;
 #define TW686X_MAX_FRAMERATE(std)   (IS_PAL(std) ? 25 : 30)
 #define TW686X_MIN_WIDTH            160
 #define TW686X_MIN_HEIGHT           120
+#define BLUE_COLOR		    0x407040C0
+#define BLACK_COLOR		    0x20802080
+#define BS_COLOR		    BLUE_COLOR
+#define BS_COEF			    4
 
 /* Currently unsupported by the driver: PAL/H, NTSC/Kr*/
 #define TW686X_NORMS                (V4L2_STD_NTSC |  V4L2_STD_PAL)
@@ -246,6 +253,9 @@ struct tw686x_chip {
     struct tw686x_adev         *aud_dev;
 	int                        aud_count;
 	void			*proc_dir;
+
+	//assist timer, for video decoder status checking
+	struct timer_list          bs_timer;
 };
 
 /* global device status */
@@ -295,6 +305,8 @@ struct tw686x_vdev {
 	struct timeval		   lastvb_ts, lastirq_ts, last_reset_time;
 	bool			   dma_reset;
 	unsigned long 		   dma_err_count;
+	int			   bs_state;
+	unsigned long		   bs_frames_count;
 
 };
 
@@ -357,6 +369,7 @@ extern int  tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_sta
 extern int  tw686x_video_daemon(struct tw686x_chip *chip, u32 dma_error);
 extern int  tw686x_video_status(struct tw686x_vdev *dev);
 extern int 	tw686x_video_resetdma(struct tw686x_chip* chip, u32 dma_cmd);
+extern void tw686x_bs_handle(unsigned long data);
 //extern int 	tw686x_video_restart(struct tw686x_vdev *dev, bool b_framerate);
 //extern void tw686x_video_start(struct tw686x_vdev* dev);
 

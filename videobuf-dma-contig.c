@@ -362,6 +362,12 @@ dma_addr_t videobuf_to_dma_contig(struct videobuf_buffer *buf)
 }
 EXPORT_SYMBOL_GPL(videobuf_to_dma_contig);
 
+void *videobuf_to_vaddr(struct videobuf_buffer *buf)
+{
+	return __videobuf_to_vaddr(buf);
+}
+EXPORT_SYMBOL_GPL(videobuf_to_vaddr);
+
 void videobuf_dma_contig_free(struct videobuf_queue *q,
 			      struct videobuf_buffer *buf)
 {

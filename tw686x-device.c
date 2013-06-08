@@ -152,19 +152,10 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 	tw_write(TW6864_R_AUDIO_CTRL3, tmp);
 
 	// Show Blue background if no signal
-	// Noisy color feature
 	tw_write(TW6864_R_MISC_CTRLII1, 0xE7);
-//	tw_write(TW6864_R_MISC_CTRLII1, 0xFF);
 	//channels 5-8
 	tw_write(TW6864_R_MISC_CTRLII1 + 0x400, 0xE7);
 
-
-	// testing
-/*
-	printk(KERN_ERR "default TW6869_R_LUMA_AND_HFILTER: %X", tw_read(TW6869_R_LUMA_AND_HFILTER));
-	tw_write(TW6869_R_LUMA_AND_HFILTER, 0x31);
-        printk(KERN_ERR "after TW6869_R_LUMA_AND_HFILTER: %X", tw_read(TW6869_R_LUMA_AND_HFILTER));
-*/
 
 	tmp = 0x03;
 	tw_write(TW6869_R_AUDIO_GAIN_0, tmp);
@@ -176,12 +167,6 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 	tw_write(TW6869_R_AUDIO_GAIN_6, tmp);
 	tw_write(TW6869_R_AUDIO_GAIN_7, tmp);
 
-/*
-	tw_write(TW6869_R_AUDIO_DET_PER1, 0xE0);
-	tw_write(TW6869_R_AUDIO_DET_PER2, 0xBB);
-	tw_write(TW6869_R_AUDIO_DET_PER3, 0xBB);
-*/
-
 	// 0x26 will cause ch0 and ch1 have dma_error.
 	// original - 0
 //	tw_write(TW6864_R_VERTICAL_CTRL, 0xE0);
@@ -192,38 +177,10 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 //	tw_write(TW6864_R_VERTICAL_CTRL, 0xFB); //ползет вверх
 //	tw_write(TW6864_R_VERTICAL_CTRL, 0x26); //ползет вниз
 	tw_write(TW6864_R_VERTICAL_CTRL, 0x00); //stable
-	printk(KERN_ERR "TEST: TW6864_R_VERTICAL_CTRL = %X", tw_read(TW6864_R_VERTICAL_CTRL));
 	tw_write(TW6864_R_LOOP_CTRL, 0xA5);
 	tw_write(TW6864_R_GPIO_REG, 0xFFFF0000);
-
-//	tw_write(TW6869_R_MISC_CTRLI, 0xFF); // 4 квадрата на некоторых каналах
-//	tw_write(TW6869_R_MISC_CTRLI, 0x1C);
-//	printk(KERN_ERR "R_MISC_CTRLI=%X", tw_read(TW6869_R_MISC_CTRLI));
-
-
-//        tw_write(TW6864_R_MISC_CTRLII2, 0xFF);
-
-
-//	TESTING BLOCK
-//	Борьба с профилаткиами и зависаниями:
-//	1. Try to remove killer feature in TW6864_R_MISC_CTRLII1
-//      2. Try to change TW6864_R_VERTICAL_CTRL
-//	tw_write(TW6864_R_MISC_CTRLII2, 0xFF);
-//        tw_write(TW6869_R_VERTICAL_CTRLII, 0x00);
-//	tw_write(TW6869_R_COMB_FILTER, 0xFF);
-//	tw_write(TW6869_R_SYNC_MISS_COUNT, 0xFF);
-//	tw_write(TW6869_R_SYNC_AMPLITUDE, 0x00);
-//	tw_write(TW6869_R_VERTICAL_CTRLII, 0xFF);
-	printk(KERN_ERR "R_SYNC_MISS=%X", tw_read(TW6869_R_SYNC_MISS_COUNT));
-        printk(KERN_ERR "R_SYNC_AMPL=%X", tw_read(TW6869_R_SYNC_AMPLITUDE));
-        printk(KERN_ERR "VERT_CTRLII=%X", tw_read(TW6869_R_VERTICAL_CTRLII));
-
-	// auto selection pre filter control
  	tw_write(TW6864_R_HFLT1, 0x00);//0xBB);
  	tw_write(TW6864_R_HFLT2, 0x00);//0xBB);
-//        tw_write(TW6864_R_HFLT1, 0xBB);//0xBB);
-//        tw_write(TW6864_R_HFLT2, 0xBB);//0xBB);
-
 
 	return 0;
 }

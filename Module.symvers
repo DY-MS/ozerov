@@ -1,3 +1,4 @@
+0xc7d4c9c4	videobuf_to_vaddr	/root/mod_tw6869_copy/tw6869	EXPORT_SYMBOL_GPL
 0xe8ea7185	videobuf_queue_dma_contig_init	/root/mod_tw6869_copy/tw6869	EXPORT_SYMBOL_GPL
 0x20cb42f5	videobuf_dma_contig_free	/root/mod_tw6869_copy/tw6869	EXPORT_SYMBOL_GPL
 0xcba3c2dd	videobuf_to_dma_contig	/root/mod_tw6869_copy/tw6869	EXPORT_SYMBOL_GPL

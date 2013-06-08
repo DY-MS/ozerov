@@ -68,6 +68,18 @@ unsigned int tw686x_reset_dma = 1;
 module_param(tw686x_reset_dma, int, 0644);
 MODULE_PARM_DESC(tw686x_reset_dma, "tw686x reset dma on error");
 
+unsigned int tw686x_bs_on_num = 0;
+module_param(tw686x_bs_on_num, int, 0644);
+MODULE_PARM_DESC(tw686x_bs_on_num, "number of bad video frames to turn on blue screen, 0 - disable this feature");
+
+unsigned int tw686x_bs_off_num = 0;
+module_param(tw686x_bs_off_num, int, 0644);
+MODULE_PARM_DESC(tw686x_bs_off_num, "number of good video frames to turn off blue screen, 0 - disable this feature");
+
+unsigned int tw686x_bs_coef = BS_COEF;
+module_param(tw686x_bs_coef, int, 0644);
+MODULE_PARM_DESC(tw686x_bs_coef, "coefficient between incrementation of bs_on_num and incrementation of bs_off_num");
+
 unsigned int tw686x_bcsi = 0;
 module_param(tw686x_bcsi, int, 0644);
 MODULE_PARM_DESC(tw686x_bcsi, "tw686x driver for BCSI enable");
@@ -191,11 +203,14 @@ static int tw6869_procfile_vb_read(char *page, char **start, off_t offset,
 		tw686x_video_status(dev);
 		ret += sprintf(page+ret, "video%d: vb_count=%d, vb_lost=%d, "
 					 "lastvb_ts=%ld, lastirq_ts=%ld, "
-					 "vid_status=%X, dma_started=%d\n",
+					 "vid_status=%X, "
+					 "bs_state=%d, bs_frames_count=%ld, "
+					 "dma_started=%d\n",
 				         (chip->nr * 8) + i, dev->vb_count,
 					 dev->vb_lost, dev->lastvb_ts.tv_sec,
 				         dev->lastirq_ts.tv_sec,
 					 dev->vstatus,
+					 dev->bs_state, dev->bs_frames_count,
 					 dev->dma_started);
 	}
         return ret;
@@ -303,11 +318,12 @@ static int tw6869_procfile_dmares_read(char *page, char **start, off_t offset,
         for (i=0; i<chip->vid_count; i++) {
                 dev = chip->vid_dev[i];
                 ret += sprintf(page+ret, "video%d: dma_reset=%d, "
-					 "last_reset_time=%ld, "
+					 "last_reset_time=%ld, bs_state=%d, "
 					 "dma_errors=%ld, dma_started=%d\n",
                                          (chip->nr * 8) + i,
 					 dev->dma_reset,
 					 dev->last_reset_time.tv_sec,
+					 dev->bs_state,
 					 dev->dma_err_count,
 					 dev->dma_started);
         }
@@ -553,6 +569,15 @@ static int tw686x_setup(struct tw686x_chip *chip)
 		}
 	}
 
+	if (tw686x_bs_on_num && tw686x_bs_off_num) {
+		printk(KERN_ERR "creating timer\n");
+		init_timer(&chip->bs_timer);
+		chip->bs_timer.expires = jiffies + HZ;
+		chip->bs_timer.data = (unsigned long) chip;
+		chip->bs_timer.function = tw686x_bs_handle;
+		add_timer(&chip->bs_timer);
+	}
+
 	return 0;
 }
 
@@ -562,6 +587,12 @@ static void tw686x_unregister(struct tw686x_chip *chip)
 
 	release_mem_region(pci_resource_start(chip->pci, 0),
 			   pci_resource_len(chip->pci, 0));
+
+	printk(KERN_ERR "before del timer\n");
+	if (tw686x_bs_on_num && tw686x_bs_off_num) {
+		del_timer_sync(&chip->bs_timer);
+	}
+	printk(KERN_ERR "after del timer\n");
 
 	for (i=0; i<chip->vid_count; i++)
         	if (chip->vid_dev[i]) {
@@ -599,18 +630,16 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	dma_error = tw_read(TW6864_R_DMA_INT_ERROR);
 	dma_cmd = tw_read(TW6864_R_DMA_CMD);
 
-	if ((dma_cmd & TW6864_R_DMA_CMD_RESETALL) && (dma_status || 
-                                                      dma_error)) {
+	if ((dma_cmd & TW6864_R_DMA_CMD_RESETALL) && (dma_status || dma_error)) {
 //	        spin_lock(&chip->slock);
 		for (i=0; i<chip->vid_count; i++) {
+			vdev = chip->vid_dev[i];
 			if (dma_status & TW6864_R_DMA_INT_STATUS_DMA(i)) {
-				vdev = chip->vid_dev[i];
 				tw686x_video_irq(vdev, dma_status, pb_status);
 			}
 			if (dma_error & TW6864_R_DMA_VINT_PTR(i)) {
-				vdev = chip->vid_dev[i];
 				vdev->dma_err_count++;
-				if (vdev->dma_reset) {
+				if (vdev->dma_reset && vdev->dma_started) {
 					do_gettimeofday(&vdev->last_reset_time);
 					tmp = dma_cmd & ~(1<<i);
 					tw_write(TW6864_R_DMA_CMD, tmp);
@@ -902,8 +931,8 @@ static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 	remove_proc_entry("audio", tw6869_procfile_dir);
         remove_proc_entry("std", tw6869_procfile_dir);
         remove_proc_entry("dma_res", tw6869_procfile_dir);
-        remove_proc_entry(tw6869_procname_dir, NULL);
 	remove_proc_entry("debug", tw6869_procfile_dir);
+	remove_proc_entry(tw6869_procname_dir, NULL);
 
 	tw686x_shutdown(chip);
 

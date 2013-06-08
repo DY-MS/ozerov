@@ -41,6 +41,13 @@ MODULE_LICENSE("GPL");
 
 static int tw686x_vidcount = 0;
 
+struct videobuf_dma_contig_memory {
+	u32 magic;
+	void *vaddr;
+	dma_addr_t dma_handle;
+	unsigned long size;
+};
+
 /* ------------------------------------------------------------------- */
 /* static data                                                         */
 
@@ -141,18 +148,79 @@ static struct tw686x_fmt *format_by_fourcc(unsigned int fourcc)
 }
 
 
+static void start_video_dma(struct tw686x_vdev *dev)
+{
+	struct tw686x_fh *fh = dev->fh;
+
+	printk(KERN_INFO "tw6869[%d]: video%d: DMA starting\n",
+			 dev->chip->nr,
+			 dev->chip->nr*8 + dev->channel_id);
+        fh->active_vb = (void *)dev->fakevb_dma;
+        fh->next_vb = (void *)dev->fakevb_dma;
+        spin_lock(&dev->chip->devrun_slock);
+        tw686x_dev_set_dmabuf(dev, 0, &dev->fakevb_dma, true);
+        tw686x_dev_set_dmabuf(dev, 1, &dev->fakevb_dma, true);
+        if (dev->buf_needs == 4) {
+                tw686x_dev_set_dmabuf(dev, 2, &dev->fakevb_dma, true);
+                tw686x_dev_set_dmabuf(dev, 3, &dev->fakevb_dma, true);
+        }
+        dev->bs_state = false;
+        dev->bs_frames_count = 0;
+        dev->dma_started = true;
+        tw686x_dev_run(dev, true);
+        spin_unlock(&dev->chip->devrun_slock);
+
+        return;
+}
+
+
+static void stop_video_dma(struct tw686x_vdev *dev)
+{
+        struct tw686x_fh *fh = dev->fh;
+
+        printk(KERN_INFO "tw6869[%d]: video%d: DMA stoping\n",
+                         dev->chip->nr,
+                         dev->chip->nr*8 + dev->channel_id);
+
+        spin_lock(&dev->chip->devrun_slock);
+        dev->bs_state = true;
+        dev->bs_frames_count = 0;
+        dev->dma_started = false;
+        tw686x_dev_run(dev, false);
+        spin_unlock(&dev->chip->devrun_slock);
+
+        if (fh->active_vb != (void *)dev->fakevb_dma)
+                list_add_tail(&fh->active_vb->queue, &fh->vidq_queued);
+
+        if (fh->next_vb != (void *)dev->fakevb_dma)
+                list_add_tail(&fh->next_vb->queue, &fh->vidq_queued);
+
+        fh->active_vb = NULL;
+        fh->next_vb = NULL;
+
+        return;
+}
+
+
 static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 {
 	struct tw686x_fh *fh = dev->fh;
 	struct videobuf_buffer *vb;
 	unsigned long flags = 0;
 
+/*
 	if (!dev->dma_started) {
 		printk(KERN_ERR "dma is not started: chip %d, dev %d",
 				dev->chip->nr, dev->channel_id);
 		return;
 	}
+*/
 	spin_lock_irqsave(&fh->slock, flags);
+	// blue screen on
+	if (fh->active_vb == NULL && fh->next_vb == NULL) {
+		spin_unlock_irqrestore(&fh->slock, flags);
+		return;
+	}
         if (fh->active_vb != (void *)dev->fakevb_dma)
                 list_add_tail(&fh->active_vb->queue, &fh->vidq_active);
 	fh->active_vb = fh->next_vb;
@@ -175,6 +243,113 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 }
 
 
+extern void tw686x_bs_handle(unsigned long data)
+{
+	struct tw686x_chip *chip = (struct tw686x_chip *) data;
+	struct tw686x_vdev *dev;
+	struct tw686x_fh *fh;
+	struct videobuf_buffer *vb;
+	u32 tmp;
+	int i, j;
+	unsigned long flags = 0;
+	u32 *color;
+	bool good_signal;
+
+
+	for (i=0; i<chip->vid_count; i++) {
+		dev = chip->vid_dev[i];
+		if (!dev->dma_started && !dev->bs_state)
+			continue;
+
+		fh = dev->fh;
+
+		tmp = tw686x_dev_get_decoderstatus(dev);
+
+		// 0x80 = VDLOSS, 0x40 = HLOCH, 0x8 = VLOCK
+		good_signal = /*(tmp & 0x80) || */((tmp & 0x40) && (tmp & 0x8));
+
+		if (dev->bs_state) {
+			if (good_signal) {
+				dev->bs_frames_count++;
+				if (dev->bs_frames_count == tw686x_bs_off_num) {
+					spin_lock_irqsave(&fh->slock, flags);
+					start_video_dma(dev);
+					spin_unlock_irqrestore(&fh->slock, flags);
+				}
+			} else {
+				if (dev->bs_frames_count >= tw686x_bs_coef)
+					dev->bs_frames_count -= tw686x_bs_coef;
+				else
+					dev->bs_frames_count = 0;
+			}
+		} else {
+			if (!good_signal) {
+				dev->bs_frames_count += tw686x_bs_coef;
+				if (dev->bs_frames_count >= tw686x_bs_on_num) {
+					spin_lock_irqsave(&fh->slock, flags);
+					stop_video_dma(dev);
+					spin_unlock_irqrestore(&fh->slock, flags);
+				}
+			} else {
+				if (dev->bs_frames_count)
+					dev->bs_frames_count--;
+			}
+		}
+/*
+		if ((tmp & 0x80) || ((tmp & 0x40) && (tmp & 0x8))) {
+			if (dev->bs_state) {
+				dev->bs_frames_count++;
+				if (tw686x_bs_off_num == dev->bs_frames_count) {
+					spin_lock_irqsave(&fh->slock, flags);
+					start_video_dma(dev);
+					spin_unlock_irqrestore(&fh->slock, flags);
+				}
+			} else {
+				if (dev->bs_frames_count >= BS_COEF)
+					dev->bs_frames_count -= BS_COEF;
+				else
+					dev->bs_frames_count = 0;
+			}
+		} else {
+			if (!dev->bs_state) {
+				dev->bs_frames_count++;
+				if (tw686x_bs_on_num == dev->bs_frames_count) {
+					spin_lock_irqsave(&fh->slock, flags);
+					stop_video_dma(dev);
+					spin_unlock_irqrestore(&fh->slock, flags);
+				}
+			} else {
+				if (dev->bs_frames_count)
+					dev->bs_frames_count--;
+			}
+		}
+*/
+
+		if (!dev->bs_state)
+			continue;
+
+		spin_lock_irqsave(&fh->slock, flags);
+		while (!list_empty(&fh->vidq_queued)) {
+			vb = list_first_entry(&fh->vidq_queued,
+					      struct videobuf_buffer, queue);
+			list_del(&vb->queue);
+			vb->state = VIDEOBUF_ACTIVE;
+			color = ((struct videobuf_dma_contig_memory *) vb->priv)->vaddr;
+			for (j=vb->size/sizeof(u32)-1; j>=0; j--)
+				color[j] = BS_COLOR;
+			list_add_tail(&vb->queue, &fh->vidq_active);
+		}
+		spin_unlock_irqrestore(&fh->slock, flags);
+	}
+
+	if (chip->ring_thread)
+		wake_up_interruptible_all(&chip->ring_thread_wait);
+
+	mod_timer(&chip->bs_timer, jiffies+HZ/25);
+
+}
+
+
 static void tw6869_handle_ring(struct tw686x_chip *chip)
 {
 	struct tw686x_vdev *dev;
@@ -190,7 +365,7 @@ static void tw6869_handle_ring(struct tw686x_chip *chip)
 	for (i=0; i<chip->vid_count; i++) {
 		dev = chip->vid_dev[i];
 		fh = dev->fh;
-		if (!dev->dma_started)
+		if (!dev->dma_started && !dev->bs_state)
 			continue;
 		spin_lock_irqsave(&fh->slock, flags);
 		if (list_empty(&fh->vidq_active)) {
@@ -236,29 +411,29 @@ static int tw6869_ring_thread(void *data)
 
 static int tw6869_ring_start(struct tw686x_chip *chip)
 {
-        int err = 0;
+	int err = 0;
 
-        if (atomic_inc_return(&chip->video_users) > 1)
-                return 0;
+	if (atomic_inc_return(&chip->video_users) > 1)
+		return 0;
 
-        chip->ring_thread = kthread_run(tw6869_ring_thread, chip, "ring_video");
-        if (IS_ERR(chip->ring_thread)) {
-                err = PTR_ERR(chip->ring_thread);
-                chip->ring_thread = NULL;
-        }
-        return err;
+	chip->ring_thread = kthread_run(tw6869_ring_thread, chip, "ring_video");
+	if (IS_ERR(chip->ring_thread)) {
+		err = PTR_ERR(chip->ring_thread);
+		chip->ring_thread = NULL;
+	}
+	return err;
 }
 
 
 static void tw6869_ring_stop(struct tw686x_chip *chip)
 {
-        if (atomic_dec_return(&chip->video_users) > 0)
-                return;
+	if (atomic_dec_return(&chip->video_users) > 0)
+		return;
 
-        if (chip->ring_thread) {
-                kthread_stop(chip->ring_thread);
-                chip->ring_thread = NULL;
-        }
+	if (chip->ring_thread) {
+		kthread_stop(chip->ring_thread);
+		chip->ring_thread = NULL;
+	}
 }
 
 
@@ -441,30 +616,17 @@ static int buffer_prepare(struct videobuf_queue *q, struct videobuf_buffer *vb,
 	return rc;
 }
 
+
 static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 {
         struct tw686x_fh *fh = vq->priv_data;
         struct tw686x_vdev *dev = fh->dev;
 	unsigned long flags = 0;
 
-        spin_lock_irqsave(&fh->slock, flags);
-        vb->state = VIDEOBUF_QUEUED;
-        if (!dev->dma_started) {
-		printk(KERN_INFO "tw6869[%d]: video%d: DMA starting\n",
-				 dev->chip->nr,
-				 dev->chip->nr*8 + dev->channel_id);
-		fh->active_vb = (void *)dev->fakevb_dma;
-		fh->next_vb = (void *)dev->fakevb_dma;
-                tw686x_dev_set_dmabuf(dev, 0, &dev->fakevb_dma, true);
-                tw686x_dev_set_dmabuf(dev, 1, &dev->fakevb_dma, true);
-		if (dev->buf_needs == 4) {
-			tw686x_dev_set_dmabuf(dev, 2, &dev->fakevb_dma, true);
-			tw686x_dev_set_dmabuf(dev, 3, &dev->fakevb_dma, true);
-		}
-		spin_lock(&dev->chip->devrun_slock);
-                dev->dma_started = true;
-                tw686x_dev_run(dev, true);
-		spin_unlock(&dev->chip->devrun_slock);
+	spin_lock_irqsave(&fh->slock, flags);
+	vb->state = VIDEOBUF_QUEUED;
+	if (!dev->dma_started && !dev->bs_state) {
+		start_video_dma(dev);
 	}
 	list_add_tail(&vb->queue, &fh->vidq_queued);
 	dev->vb_count++;
@@ -532,6 +694,9 @@ static int video_open(struct file *file)
 	dev->vb_count = 0;
 	dev->vb_lost = 0;
 	dev->buf_needs = 2;
+        dev->bs_state = false;
+        dev->bs_frames_count = 0;
+
 
         mutex_lock(&chip->ring_lock);
         err = tw6869_ring_start(chip);
@@ -542,6 +707,7 @@ static int video_open(struct file *file)
         }
 	mutex_unlock(&chip->ring_lock);
 
+	// 1/25 second
 	fh->active_vb = NULL;
 	fh->next_vb = NULL;
 	fh->type = type;
@@ -631,6 +797,7 @@ static int video_release(struct inode *inode, struct file *file)
 	if (res_check(fh, RESOURCE_VIDEO)) {
 		res_free(dev,fh,RESOURCE_VIDEO);
 	        spin_lock(&dev->chip->devrun_slock);
+		dev->bs_state = false;
 		dev->dma_started = false;
 		tw686x_dev_run(dev, false);
 		spin_unlock(&dev->chip->devrun_slock);
@@ -638,6 +805,7 @@ static int video_release(struct inode *inode, struct file *file)
 	}
 
 	spin_lock(&dev->chip->devrun_slock);
+	dev->bs_state = false;
 	dev->dma_started = false;
 	tw686x_dev_run(dev, false);
 	spin_unlock(&dev->chip->devrun_slock);
