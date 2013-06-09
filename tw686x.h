@@ -53,9 +53,10 @@ extern unsigned int tw686x_bcsi;	/* for BCSI */
 extern unsigned int tw686x_dmamode;
 extern unsigned int tw686x_debug;
 extern unsigned int tw686x_reset_dma;
-extern unsigned int tw686x_bs_on_num;
-extern unsigned int tw686x_bs_off_num;
-extern unsigned int tw686x_bs_coef;
+extern unsigned int tw686x_bs_on_sec;
+extern unsigned int tw686x_bs_off_sec;
+extern unsigned int tw686x_bs_inc_coef;
+extern unsigned int tw686x_bs_on_dma_err;
 #define dprintk(level, chip, fmt, arg...)\
 	do { if (tw686x_debug >= level)\
 		printk(KERN_DEBUG "%s: " fmt, (chip)->name, ## arg);\
@@ -307,6 +308,8 @@ struct tw686x_vdev {
 	unsigned long 		   dma_err_count;
 	int			   bs_state;
 	unsigned long		   bs_frames_count;
+	unsigned long		   bs_on_num;
+	unsigned long		   bs_off_num;
 
 };
 
@@ -370,6 +373,8 @@ extern int  tw686x_video_daemon(struct tw686x_chip *chip, u32 dma_error);
 extern int  tw686x_video_status(struct tw686x_vdev *dev);
 extern int 	tw686x_video_resetdma(struct tw686x_chip* chip, u32 dma_cmd);
 extern void tw686x_bs_handle(unsigned long data);
+extern void tw686x_stop_video_dma(struct tw686x_vdev *dev);
+extern void tw686x_start_video_dma(struct tw686x_vdev *dev);
 //extern int 	tw686x_video_restart(struct tw686x_vdev *dev, bool b_framerate);
 //extern void tw686x_video_start(struct tw686x_vdev* dev);
 

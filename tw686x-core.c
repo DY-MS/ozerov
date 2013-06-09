@@ -68,17 +68,21 @@ unsigned int tw686x_reset_dma = 1;
 module_param(tw686x_reset_dma, int, 0644);
 MODULE_PARM_DESC(tw686x_reset_dma, "tw686x reset dma on error");
 
-unsigned int tw686x_bs_on_num = 0;
-module_param(tw686x_bs_on_num, int, 0644);
-MODULE_PARM_DESC(tw686x_bs_on_num, "number of bad video frames to turn on blue screen, 0 - disable this feature");
+unsigned int tw686x_bs_on_sec = 0;
+module_param(tw686x_bs_on_sec, int, 0644);
+MODULE_PARM_DESC(tw686x_bs_on_sec, "bad video duration to turn on blue screen, 0 - disable this feature");
 
-unsigned int tw686x_bs_off_num = 0;
-module_param(tw686x_bs_off_num, int, 0644);
-MODULE_PARM_DESC(tw686x_bs_off_num, "number of good video frames to turn off blue screen, 0 - disable this feature");
+unsigned int tw686x_bs_off_sec = 0;
+module_param(tw686x_bs_off_sec, int, 0644);
+MODULE_PARM_DESC(tw686x_bs_off_sec, "good video duration to turn off blue screen, 0 - disable this feature");
 
-unsigned int tw686x_bs_coef = BS_COEF;
-module_param(tw686x_bs_coef, int, 0644);
-MODULE_PARM_DESC(tw686x_bs_coef, "coefficient between incrementation of bs_on_num and incrementation of bs_off_num");
+unsigned int tw686x_bs_inc_coef = BS_COEF;
+module_param(tw686x_bs_inc_coef, int, 0644);
+MODULE_PARM_DESC(tw686x_bs_inc_coef, "coefficient between incrementation of bad video pool and good video pool");
+
+unsigned int tw686x_bs_on_dma_err = 0;
+module_param(tw686x_bs_on_dma_err, int, 0644);
+MODULE_PARM_DESC(tw686x_bs_on_dma_err, "turn on blue screen on dma error");
 
 unsigned int tw686x_bcsi = 0;
 module_param(tw686x_bcsi, int, 0644);
@@ -569,7 +573,7 @@ static int tw686x_setup(struct tw686x_chip *chip)
 		}
 	}
 
-	if (tw686x_bs_on_num && tw686x_bs_off_num) {
+	if (tw686x_bs_on_sec && tw686x_bs_off_sec) {
 		printk(KERN_ERR "creating timer\n");
 		init_timer(&chip->bs_timer);
 		chip->bs_timer.expires = jiffies + HZ;
@@ -589,7 +593,7 @@ static void tw686x_unregister(struct tw686x_chip *chip)
 			   pci_resource_len(chip->pci, 0));
 
 	printk(KERN_ERR "before del timer\n");
-	if (tw686x_bs_on_num && tw686x_bs_off_num) {
+	if (tw686x_bs_on_sec && tw686x_bs_off_sec) {
 		del_timer_sync(&chip->bs_timer);
 	}
 	printk(KERN_ERR "after del timer\n");
@@ -618,7 +622,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	struct tw686x_chip *chip = chip_id;
 	struct tw686x_vdev *vdev = NULL;
 	struct tw686x_adev *adev = NULL;
-	unsigned long flags;
+	unsigned long flags, flags2;
 	int handled = 0;
 	int i;
 	u32 dma_status, pb_status, dma_error, dma_cmd, tmp;
@@ -641,9 +645,15 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 				vdev->dma_err_count++;
 				if (vdev->dma_reset && vdev->dma_started) {
 					do_gettimeofday(&vdev->last_reset_time);
-					tmp = dma_cmd & ~(1<<i);
-					tw_write(TW6864_R_DMA_CMD, tmp);
-					tw_write(TW6864_R_DMA_CMD, dma_cmd);
+					if (tw686x_bs_on_sec && tw686x_bs_off_sec && tw686x_bs_on_dma_err) {
+						spin_lock_irqsave(&vdev->fh->slock, flags2);
+						tw686x_stop_video_dma(vdev);
+						spin_unlock_irqrestore(&vdev->fh->slock, flags2);
+					} else {
+						tmp = dma_cmd & ~(1<<i);
+						tw_write(TW6864_R_DMA_CMD, tmp);
+						tw_write(TW6864_R_DMA_CMD, dma_cmd);
+					}
 				}
 			}
 		}

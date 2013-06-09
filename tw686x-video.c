@@ -148,11 +148,11 @@ static struct tw686x_fmt *format_by_fourcc(unsigned int fourcc)
 }
 
 
-static void start_video_dma(struct tw686x_vdev *dev)
+extern void tw686x_start_video_dma(struct tw686x_vdev *dev)
 {
 	struct tw686x_fh *fh = dev->fh;
 
-	printk(KERN_INFO "tw6869[%d]: video%d: DMA starting\n",
+	printk(KERN_INFO "tw6869[%d]: video%d: DMA on\n",
 			 dev->chip->nr,
 			 dev->chip->nr*8 + dev->channel_id);
         fh->active_vb = (void *)dev->fakevb_dma;
@@ -174,11 +174,11 @@ static void start_video_dma(struct tw686x_vdev *dev)
 }
 
 
-static void stop_video_dma(struct tw686x_vdev *dev)
+extern void tw686x_stop_video_dma(struct tw686x_vdev *dev)
 {
         struct tw686x_fh *fh = dev->fh;
 
-        printk(KERN_INFO "tw6869[%d]: video%d: DMA stoping\n",
+        printk(KERN_INFO "tw6869[%d]: video%d: BS mode on\n",
                          dev->chip->nr,
                          dev->chip->nr*8 + dev->channel_id);
 
@@ -266,28 +266,27 @@ extern void tw686x_bs_handle(unsigned long data)
 		tmp = tw686x_dev_get_decoderstatus(dev);
 
 		// 0x80 = VDLOSS, 0x40 = HLOCH, 0x8 = VLOCK
-		good_signal = /*(tmp & 0x80) || */((tmp & 0x40) && (tmp & 0x8));
-
+		good_signal = (tmp & 0x80) || ((tmp & 0x40) && (tmp & 0x8));
 		if (dev->bs_state) {
 			if (good_signal) {
 				dev->bs_frames_count++;
-				if (dev->bs_frames_count == tw686x_bs_off_num) {
+				if (dev->bs_frames_count == dev->bs_off_num) {
 					spin_lock_irqsave(&fh->slock, flags);
-					start_video_dma(dev);
+					tw686x_start_video_dma(dev);
 					spin_unlock_irqrestore(&fh->slock, flags);
 				}
 			} else {
-				if (dev->bs_frames_count >= tw686x_bs_coef)
-					dev->bs_frames_count -= tw686x_bs_coef;
+				if (dev->bs_frames_count >= tw686x_bs_inc_coef)
+					dev->bs_frames_count -= tw686x_bs_inc_coef;
 				else
 					dev->bs_frames_count = 0;
 			}
 		} else {
 			if (!good_signal) {
-				dev->bs_frames_count += tw686x_bs_coef;
-				if (dev->bs_frames_count >= tw686x_bs_on_num) {
+				dev->bs_frames_count += tw686x_bs_inc_coef;
+				if (dev->bs_frames_count >= dev->bs_on_num) {
 					spin_lock_irqsave(&fh->slock, flags);
-					stop_video_dma(dev);
+					tw686x_stop_video_dma(dev);
 					spin_unlock_irqrestore(&fh->slock, flags);
 				}
 			} else {
@@ -295,35 +294,6 @@ extern void tw686x_bs_handle(unsigned long data)
 					dev->bs_frames_count--;
 			}
 		}
-/*
-		if ((tmp & 0x80) || ((tmp & 0x40) && (tmp & 0x8))) {
-			if (dev->bs_state) {
-				dev->bs_frames_count++;
-				if (tw686x_bs_off_num == dev->bs_frames_count) {
-					spin_lock_irqsave(&fh->slock, flags);
-					start_video_dma(dev);
-					spin_unlock_irqrestore(&fh->slock, flags);
-				}
-			} else {
-				if (dev->bs_frames_count >= BS_COEF)
-					dev->bs_frames_count -= BS_COEF;
-				else
-					dev->bs_frames_count = 0;
-			}
-		} else {
-			if (!dev->bs_state) {
-				dev->bs_frames_count++;
-				if (tw686x_bs_on_num == dev->bs_frames_count) {
-					spin_lock_irqsave(&fh->slock, flags);
-					stop_video_dma(dev);
-					spin_unlock_irqrestore(&fh->slock, flags);
-				}
-			} else {
-				if (dev->bs_frames_count)
-					dev->bs_frames_count--;
-			}
-		}
-*/
 
 		if (!dev->bs_state)
 			continue;
@@ -626,7 +596,7 @@ static void buffer_queue(struct videobuf_queue *vq, struct videobuf_buffer *vb)
 	spin_lock_irqsave(&fh->slock, flags);
 	vb->state = VIDEOBUF_QUEUED;
 	if (!dev->dma_started && !dev->bs_state) {
-		start_video_dma(dev);
+		tw686x_start_video_dma(dev);
 	}
 	list_add_tail(&vb->queue, &fh->vidq_queued);
 	dev->vb_count++;
@@ -1551,7 +1521,11 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 	do_gettimeofday(&dev->lastvb_ts);
 	do_gettimeofday(&dev->lastirq_ts);
 
-	/* create v4l devices */
+	// set bs params
+	dev->bs_on_num = tw686x_bs_on_sec * tw686x_bs_inc_coef * 25;
+	dev->bs_off_num = tw686x_bs_off_sec * 25;
+
+	// create v4l devices
 	vfd = video_device_alloc();
 	if (!vfd)
                 return -ENOMEM;
