@@ -398,14 +398,15 @@
 #define TW6864_R_MISC_CTRLII2				0x65C	//0x197
 #define TW6864_R_HFLT1						0x6A0	//0x1A8
 #define TW6864_R_HFLT2						0x6A4	//0x1A9
+#define TW6869_R_ANALOG_POWER_DOWN			0x738	//0x1CE
 #define TW6869_R_AUDIO_GAIN_0				0x740	//0x1D0
 #define TW6869_R_AUDIO_GAIN_1				0x744	//0x1D1
 #define TW6869_R_AUDIO_GAIN_2				0x748	//0x1D2
 #define TW6869_R_AUDIO_GAIN_3				0x74C	//0x1D3
 
 #define TW6869_R_AUDIO_DET_PER1				0x784   //0x1E1
-#define TW6869_R_AUDIO_DET_PER2                         0x788   //0x1E1
-#define TW6869_R_AUDIO_DET_PER3                         0x78C   //0x1E1
+#define TW6869_R_AUDIO_DET_PER2                         0x788   //0x1E2
+#define TW6869_R_AUDIO_DET_PER3                         0x78C   //0x1E3
 
 #define TW6864_R_VSTATUS(ch)				(TW6864_R_VSTATUS_0 + (ch)*0x40)
 #define TW6864_R_BRIGHT(ch)					(TW6864_R_BRIGHT_0 + (ch)*0x40)

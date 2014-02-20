@@ -68,21 +68,17 @@ unsigned int tw686x_reset_dma = 1;
 module_param(tw686x_reset_dma, int, 0644);
 MODULE_PARM_DESC(tw686x_reset_dma, "tw686x reset dma on error");
 
-unsigned int tw686x_bs_on_sec = 0;
-module_param(tw686x_bs_on_sec, int, 0644);
-MODULE_PARM_DESC(tw686x_bs_on_sec, "bad video duration to turn on blue screen, 0 - disable this feature");
+unsigned int tw686x_bs_on_frames = 0;
+module_param(tw686x_bs_on_frames, int, 0644);
+MODULE_PARM_DESC(tw686x_bs_on_frames, "number of bad frames to turn on blue screen, 0 - disable this feature");
 
-unsigned int tw686x_bs_off_sec = 0;
-module_param(tw686x_bs_off_sec, int, 0644);
-MODULE_PARM_DESC(tw686x_bs_off_sec, "good video duration to turn off blue screen, 0 - disable this feature");
+unsigned int tw686x_bs_off_frames = 0;
+module_param(tw686x_bs_off_frames, int, 0644);
+MODULE_PARM_DESC(tw686x_bs_off_frames, "number of good frames to turn off blue screen, 0 - disable this feature");
 
-unsigned int tw686x_bs_inc_coef = BS_COEF;
+unsigned int tw686x_bs_inc_coef = 1;
 module_param(tw686x_bs_inc_coef, int, 0644);
-MODULE_PARM_DESC(tw686x_bs_inc_coef, "coefficient between incrementation of bad video pool and good video pool");
-
-unsigned int tw686x_bs_on_dma_err = 0;
-module_param(tw686x_bs_on_dma_err, int, 0644);
-MODULE_PARM_DESC(tw686x_bs_on_dma_err, "turn on blue screen on dma error");
+MODULE_PARM_DESC(tw686x_bs_inc_coef, "incrementation value for bad video frames");
 
 unsigned int tw686x_bcsi = 0;
 module_param(tw686x_bcsi, int, 0644);
@@ -98,7 +94,7 @@ LIST_HEAD(tw686x_chiplist);
 static struct proc_dir_entry *tw6869_procfile_dir, *tw6869_procfile_dmareg,
 			     *tw6869_procfile_vb, *tw6869_procfile_audio,
 			     *tw6869_procfile_dmares, *tw6869_procfile_std,
-			     *tw6869_procfile_debug;
+			     *tw6869_procfile_bs, *tw6869_procfile_debug;
 
 static int tw6869_procfile_dmareg_read(char *page, char **start, off_t offset,
 				       int count, int *eof, void *data)
@@ -218,6 +214,25 @@ static int tw6869_procfile_vb_read(char *page, char **start, off_t offset,
 					 dev->dma_started);
 	}
         return ret;
+}
+
+
+static int tw6869_procfile_vb_write(struct file *file, const char *buffer,
+                                    unsigned long count, void *data)
+{
+        struct tw686x_chip *chip = data;
+        long value = simple_strtol(buffer, NULL, 10);
+
+	if (value <= 0) {
+		printk(KERN_ERR "wrong value\n");
+		return -EINVAL;
+	}
+
+	spin_lock(&chip->bs_slock);
+	chip->bs_sleep_sec = value;
+	spin_unlock(&chip->bs_slock);
+
+        return count;
 }
 
 
@@ -384,7 +399,6 @@ int tw686x_dmabuf_alloc(struct tw686x_chip *chip,
 	__le32 *cpu;
 	dma_addr_t dma = 0;
 
-//	printk(KERN_ERR "IN DMA BUF ALLOC size - %d", size);
 	if (buf->cpu != NULL && buf->size < size)
 		tw686x_dmabuf_free(chip,buf);
 	if (buf->cpu == NULL) {
@@ -403,6 +417,65 @@ int tw686x_dmabuf_alloc(struct tw686x_chip *chip,
 	memset(buf->cpu,0,buf->size);
 	return 0;
 }
+
+
+
+static int tw6869_procfile_bs_read(char *page, char **start, off_t offset,
+				   int count, int *eof, void *data)
+{
+	int ret = 0;
+
+	if (offset > 0)
+		return 0;
+
+	ret = sprintf(page, "tw686x_bs_on_frames=%d, tw686x_bs_off_frames=%d, "
+			    "tw686x_bs_inc_coef=%d\n",
+			    tw686x_bs_on_frames, tw686x_bs_off_frames,
+			    tw686x_bs_inc_coef);
+
+	return ret;
+}
+
+
+
+static int tw6869_procfile_bs_write(struct file *file, const char *buffer,
+				    unsigned long count, void *data)
+{
+	unsigned int bs_on_frames, bs_off_frames, bs_inc_coef;
+
+	if (sscanf(buffer, "%u %u %u", &bs_on_frames, &bs_off_frames,
+		   &bs_inc_coef) != 3) {
+		printk(KERN_ERR "wrong bs values\n");
+		return -EINVAL;
+	}
+
+	if (!bs_inc_coef) {
+		printk(KERN_ERR "bs_inc_coef should be > 0\n");
+		return -EINVAL;
+	}
+
+	// 2 seconds to show bs
+	if (bs_on_frames < bs_inc_coef * 50) {
+		printk(KERN_ERR "bs_on_frames too low\n");
+		return -EINVAL;
+	}
+
+	// 1 second to turn off bs
+	if (bs_off_frames < 25) {
+		printk(KERN_ERR "bs_off_frames too low\n");
+		return -EINVAL;
+	}
+
+	printk(KERN_INFO "tw6869: bs_on_frames=%d, bs_off_frames=%d, "
+			 "bs_inc_coef=%d\n", bs_on_frames, bs_off_frames,
+			 bs_inc_coef);
+	tw686x_bs_on_frames = bs_on_frames;
+	tw686x_bs_off_frames = bs_off_frames;
+	tw686x_bs_inc_coef = bs_inc_coef;
+
+	return count;
+}
+
 
 
 static int tw6869_procfile_debug_read(char *page, char **start, off_t offset,
@@ -522,6 +595,7 @@ static int tw686x_setup(struct tw686x_chip *chip)
 	init_waitqueue_head(&chip->ring_thread_wait);
 	atomic_set(&chip->video_users, 0);
 	spin_lock_init(&chip->devrun_slock);
+	spin_lock_init(&chip->bs_slock);
 	mutex_init(&chip->ring_lock);
 	for (i=0; i<chip->vid_count; i++) {
 		vdev = kzalloc(sizeof(struct tw686x_vdev), GFP_KERNEL);
@@ -573,8 +647,8 @@ static int tw686x_setup(struct tw686x_chip *chip)
 		}
 	}
 
-	if (tw686x_bs_on_sec && tw686x_bs_off_sec) {
-		printk(KERN_ERR "creating timer\n");
+	if (tw686x_bs_on_frames && tw686x_bs_off_frames) {
+		chip->bs_sleep_sec = 0;
 		init_timer(&chip->bs_timer);
 		chip->bs_timer.expires = jiffies + HZ;
 		chip->bs_timer.data = (unsigned long) chip;
@@ -592,11 +666,9 @@ static void tw686x_unregister(struct tw686x_chip *chip)
 	release_mem_region(pci_resource_start(chip->pci, 0),
 			   pci_resource_len(chip->pci, 0));
 
-	printk(KERN_ERR "before del timer\n");
-	if (tw686x_bs_on_sec && tw686x_bs_off_sec) {
+	if (tw686x_bs_on_frames && tw686x_bs_off_frames) {
 		del_timer_sync(&chip->bs_timer);
 	}
-	printk(KERN_ERR "after del timer\n");
 
 	for (i=0; i<chip->vid_count; i++)
         	if (chip->vid_dev[i]) {
@@ -622,17 +694,18 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 	struct tw686x_chip *chip = chip_id;
 	struct tw686x_vdev *vdev = NULL;
 	struct tw686x_adev *adev = NULL;
-	unsigned long flags, flags2;
+	unsigned long flags;
 	int handled = 0;
 	int i;
 	u32 dma_status, pb_status, dma_error, dma_cmd, tmp;
 
 	spin_lock_irqsave(&chip->slock, flags);
-//        spin_lock(&chip->slock);
+//	spin_lock(&chip->slock);
 	dma_status = tw_read(TW6864_R_DMA_INT_STATUS);
 	pb_status = tw_read(TW6864_R_DMA_PB_STATUS);
 	dma_error = tw_read(TW6864_R_DMA_INT_ERROR);
 	dma_cmd = tw_read(TW6864_R_DMA_CMD);
+//	spin_unlock(&chip->slock);
 
 	if ((dma_cmd & TW6864_R_DMA_CMD_RESETALL) && (dma_status || dma_error)) {
 //	        spin_lock(&chip->slock);
@@ -645,15 +718,11 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 				vdev->dma_err_count++;
 				if (vdev->dma_reset && vdev->dma_started) {
 					do_gettimeofday(&vdev->last_reset_time);
-					if (tw686x_bs_on_sec && tw686x_bs_off_sec && tw686x_bs_on_dma_err) {
-						spin_lock_irqsave(&vdev->fh->slock, flags2);
-						tw686x_stop_video_dma(vdev);
-						spin_unlock_irqrestore(&vdev->fh->slock, flags2);
-					} else {
-						tmp = dma_cmd & ~(1<<i);
-						tw_write(TW6864_R_DMA_CMD, tmp);
-						tw_write(TW6864_R_DMA_CMD, dma_cmd);
-					}
+					tmp = dma_cmd & ~(1<<i);
+					spin_lock(&vdev->chip->devrun_slock);
+					tw_write(TW6864_R_DMA_CMD, tmp);
+					tw_write(TW6864_R_DMA_CMD, dma_cmd);
+					spin_unlock(&vdev->chip->devrun_slock);
 				}
 			}
 		}
@@ -665,9 +734,14 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 		}
 
 		if (dma_status & TW6864_R_DMA_INT_STATUS_TOUT) {
+			// test
+			spin_lock(&vdev->chip->devrun_slock);
+			tw_write(TW6864_R_DMA_CMD, 0);
+			tw_write(TW6864_R_DMA_CMD, dma_cmd);
+			spin_unlock(&vdev->chip->devrun_slock);
 			printk(KERN_INFO "irq timeout, chip %d, dma_status %X, "
-					"dma_error %X, dma_cmd %X", chip->nr,
-					dma_status, dma_error, dma_cmd);
+					 "dma_error %X, dma_cmd %X", chip->nr,
+					 dma_status, dma_error, dma_cmd);
 		}
 
 		handled = 1;
@@ -682,19 +756,21 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 
 int tw6869_chip_recover(struct tw686x_chip *chip)
 {
-        int i, err, flags;
+        int i, err;
+        unsigned long /*chip_flags, */int_flags;
         u32 tmp;
         struct tw686x_vdev *vdev;
 	struct tw686x_adev *adev;
 	struct tw686x_fh *fh;
 
         printk(KERN_ERR "tw6869[%d]: recovering chip\n", chip->nr);
-        tw686x_dev_init(chip);
+//	spin_lock_irqsave(&chip->slock, chip_flags);
+        tw686x_reset(chip);
         free_irq(chip->pci->irq, chip);
         if (tw686x_enable_msi)
                 pci_disable_msi(chip->pci);
 
-	flags = 0;
+	int_flags = 0;
         if (tw686x_enable_msi) {
                 err = pci_enable_msi(chip->pci);
                 if (err)
@@ -705,17 +781,18 @@ int tw6869_chip_recover(struct tw686x_chip *chip)
                 tmp |= 0x2;
                 tw_write(TW6864_R_DMA_CONFIG, tmp);
 	} else {
-		flags |= IRQF_SHARED;
+		int_flags |= IRQF_SHARED;
 	}
 
         err = request_irq(chip->pci->irq, tw686x_irq,
-                          flags, chip->name, chip);
+                          int_flags, chip->name, chip);
         if (err < 0) {
                 printk(KERN_ERR "%s: can't get IRQ %d\n",
                        chip->name, chip->pci->irq);
         }
 
 
+	spin_lock(&chip->bs_slock);
         for (i=0; i<chip->vid_count; i++) {
                 vdev = chip->vid_dev[i];
 		fh = vdev->fh;
@@ -729,18 +806,34 @@ int tw6869_chip_recover(struct tw686x_chip *chip)
 			tw686x_dev_run(vdev, true);
 			spin_unlock(&vdev->chip->devrun_slock);
 		}
-        }
+/*
+		if (vdev->bs_state) {
+			spin_lock_irqsave(&fh->slock, fh_flags);
+			tw686x_start_video_dma(vdev);
+			spin_unlock_irqrestore(&fh->slock, fh_flags);
+		}
+*/
+	}
+        chip->bs_sleep_sec = 20;
+//        printk(KERN_ERR "tw6869[%d]: unlocking bs_slock\n", chip->nr);
+	spin_unlock(&chip->bs_slock);
 	adev = chip->aud_dev;
 	tw686x_dev_set_audio(adev->chip, adev->rate, adev->bits, 1,
 			     adev->blksize);
-        for (i=0; i<chip->aud_count; i++)
-                if (adev->dma_started & (1<<i)) {
-                        spin_lock(&adev->chip->devrun_slock);
+	for (i=0; i<chip->aud_count; i++) {
+		if (adev->dma_started & (1<<i)) {
+			spin_lock(&adev->chip->devrun_slock);
 			tw686x_dev_run_audio(adev, true, i);
-                        spin_unlock(&adev->chip->devrun_slock);
-                }
+			spin_unlock(&adev->chip->devrun_slock);
+		}
+//		spin_lock(&adev->chip->devrun_slock);
+		tw6869_set_audio_gain(adev, i, adev->audio_lvl[i]);
+//		spin_unlock(&adev->chip->devrun_slock);
+	}
+//	spin_unlock_irqrestore(&chip->slock, chip_flags);
+	printk(KERN_ERR "tw6869[%d]: end recovering chip\n", chip->nr);
 
-        return 0;
+	return 0;
 }
 
 
@@ -854,6 +947,7 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
                 return -ENOMEM;
         }
         tw6869_procfile_vb->read_proc = tw6869_procfile_vb_read;
+	tw6869_procfile_vb->write_proc = tw6869_procfile_vb_write;
         tw6869_procfile_vb->data = chip;
 
 	// procfile audio
@@ -891,6 +985,18 @@ static int __devinit tw686x_initchip(struct pci_dev *pci_dev,
         tw6869_procfile_dmares->read_proc = tw6869_procfile_dmares_read;
         tw6869_procfile_dmares->write_proc = tw6869_procfile_dmares_write;
         tw6869_procfile_dmares->data = chip;
+
+
+	// procfile bs reset
+	tw6869_procfile_bs = create_proc_entry("bs", 0666, tw6869_procfile_dir);
+	if (tw6869_procfile_bs == NULL) {
+		remove_proc_entry("bs", NULL);
+		printk(KERN_ALERT "Error: Could not initialize /proc/%s/%s\n",
+		       tw6869_procname, "bs");
+		return -ENOMEM;
+	}
+	tw6869_procfile_bs->read_proc = tw6869_procfile_bs_read;
+	tw6869_procfile_bs->write_proc = tw6869_procfile_bs_write;
 
 
         // procfile debug
@@ -939,8 +1045,9 @@ static void __devexit tw686x_finichip(struct pci_dev *pci_dev)
 	remove_proc_entry("dma_reg", tw6869_procfile_dir);
         remove_proc_entry("vb", tw6869_procfile_dir);
 	remove_proc_entry("audio", tw6869_procfile_dir);
-        remove_proc_entry("std", tw6869_procfile_dir);
-        remove_proc_entry("dma_res", tw6869_procfile_dir);
+	remove_proc_entry("std", tw6869_procfile_dir);
+	remove_proc_entry("dma_res", tw6869_procfile_dir);
+	remove_proc_entry("bs", tw6869_procfile_dir);
 	remove_proc_entry("debug", tw6869_procfile_dir);
 	remove_proc_entry(tw6869_procname_dir, NULL);
 
@@ -1051,8 +1158,8 @@ static int tw686x_init(void)
 	       (TW686X_VERSION_CODE >> 16) & 0xff,
 	       (TW686X_VERSION_CODE >>  8) & 0xff,
 	       TW686X_VERSION_CODE & 0xff);
-	printk(KERN_INFO "tw6869 driver dma_mode=%x, debug=%x, audio_rate=%d\n",
-               tw686x_dmamode, tw686x_debug, tw686x_audio_rate);
+//	printk(KERN_INFO "tw6869 driver dma_mode=%x, debug=%x, audio_rate=%d\n",
+//               tw686x_dmamode, tw686x_debug, tw686x_audio_rate);
 
 	return pci_register_driver(&tw686x_pci_driver);
 }

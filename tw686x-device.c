@@ -108,7 +108,6 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 	// little endian, bad/vsync protection on
 //	tmp = 0x00FF0004; //(TW6864_MAXSWITCH>1) ? 0x00000004 : 0x00FF0004;
 	tmp = 0x00FF00FC; //test - works OK, have to check pointer status
-	printk(KERN_ERR "TEST: TW6864_R_DMA_CONFIG=%X", tmp);
 	tw_write(TW6864_R_DMA_CONFIG, tmp);
 
 	tw_write(TW6864_R_DMA_CHANNEL_TIMEOUT,  0x3FFFFFFF);//0x14FF0FF0);//0x140c8b08);
@@ -117,6 +116,25 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 //	tmp = 0x1388; //(40*125*22.5)/(27*720/864.0)
 	tw_write(TW6864_R_PHASE_REF_CONFIG, tmp);
 //	printk(KERN_ERR "phase ref=%X", tw_read(TW6864_R_PHASE_REF_CONFIG));
+
+
+	// test for audio noise
+//	tw_write(TW6869_R_ANALOG_CTRL_REGII, 0);
+//	tw_write(TW6869_R_ANALOG_CTRL_REGII + 0x400, 0);
+	//AAUTOMUTE 0x1CE
+//	tw_write(TW6869_R_ANALOG_POWER_DOWN, 0x80);
+//	tw_write(TW6869_R_ANALOG_POWER_DOWN + 0x400, 0x80);
+//	tw_write(TW6869_R_AUDIO_DET_PER1, 0xE0);
+//	tw_write(TW6869_R_AUDIO_DET_PER1 + 0x400, 0xE0);
+//	tw_write(TW6869_R_AUDIO_DET_PER2, 0xBB);
+//	tw_write(TW6869_R_AUDIO_DET_PER2 + 0x400, 0xBB);
+//	tw_write(TW6869_R_AUDIO_DET_PER3, 0xBB);
+//	tw_write(TW6869_R_AUDIO_DET_PER3 + 0x400, 0xBB);
+
+
+
+
+
 
 	// default - 1?
 	tmp = 1;
@@ -157,7 +175,7 @@ int  tw686x_dev_init(struct tw686x_chip *chip)
 	tw_write(TW6864_R_MISC_CTRLII1 + 0x400, 0xE7);
 
 
-	tmp = 0x03;
+	tmp = TW6869_DEFAULT_AUDIO_LVL;
 	tw_write(TW6869_R_AUDIO_GAIN_0, tmp);
 	tw_write(TW6869_R_AUDIO_GAIN_1, tmp);
 	tw_write(TW6869_R_AUDIO_GAIN_2, tmp);
@@ -1272,6 +1290,8 @@ void tw6869_set_audio_gain(struct tw686x_adev *dev, u8 ch, u8 val)
 	unsigned int addr;
 
 	addr = tw6869_get_channel_addr(ch);
+	dev->audio_lvl[ch] = val;
 	val = (1 << val) - 1;
-	tw_write(addr, 0x7f & val);
+	val &= 0x7F;
+	tw_write(addr, val);
 }

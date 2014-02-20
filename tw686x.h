@@ -43,7 +43,7 @@
 #include <sound/core.h>
 #include <sound/pcm.h>
 
-#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 7)
+#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 9)
 
 #include "i2c-sw.h"
 
@@ -53,10 +53,9 @@ extern unsigned int tw686x_bcsi;	/* for BCSI */
 extern unsigned int tw686x_dmamode;
 extern unsigned int tw686x_debug;
 extern unsigned int tw686x_reset_dma;
-extern unsigned int tw686x_bs_on_sec;
-extern unsigned int tw686x_bs_off_sec;
+extern unsigned int tw686x_bs_on_frames;
+extern unsigned int tw686x_bs_off_frames;
 extern unsigned int tw686x_bs_inc_coef;
-extern unsigned int tw686x_bs_on_dma_err;
 #define dprintk(level, chip, fmt, arg...)\
 	do { if (tw686x_debug >= level)\
 		printk(KERN_DEBUG "%s: " fmt, (chip)->name, ## arg);\
@@ -150,8 +149,8 @@ extern unsigned int tw686x_bs_on_dma_err;
 #define TW686X_MIN_HEIGHT           120
 #define BLUE_COLOR		    0x407040C0
 #define BLACK_COLOR		    0x20802080
-#define BS_COLOR		    BLUE_COLOR
-#define BS_COEF			    4
+#define YELLOW_COLOR                0xD290D21E
+#define BS_COLOR		    YELLOW_COLOR
 
 /* Currently unsupported by the driver: PAL/H, NTSC/Kr*/
 #define TW686X_NORMS                (V4L2_STD_NTSC |  V4L2_STD_PAL)
@@ -160,9 +159,9 @@ extern unsigned int tw686x_bs_on_dma_err;
 
 
 
-#define TW686X_DEFAULT_AUDIO_RATE	8000
+#define TW686X_DEFAULT_AUDIO_RATE	16000
 //#define TW686X_MAX_PERIOD_BYTES		4096
-#define TW686X_BLKSIZE			800
+#define TW686X_BLKSIZE			1600
 #define AUDIO_PERIODS_MAX		256
 #define TW686X_AUDIO_BITS		16
 #define TW686X_MAX_PERIOD_BYTES		(AUDIO_PERIODS_MAX * TW686X_BLKSIZE)
@@ -170,6 +169,7 @@ extern unsigned int tw686x_bs_on_dma_err;
 #define TW686X_AUDIO_RATES		{8000, 16000, 32000, 48000}
 #define TW6869_MAX_VIDEO_BUFFER		TW686X_DEFAULT_WIDTH*TW686X_DEFAULT_HEIGHT*2
 #define TW6869_PROC_DMA_LEN		3
+#define TW6869_DEFAULT_AUDIO_LVL	0x03
 
 struct tw686x_fmt {
 	char  *name;
@@ -257,6 +257,8 @@ struct tw686x_chip {
 
 	//assist timer, for video decoder status checking
 	struct timer_list          bs_timer;
+	unsigned int		   bs_sleep_sec;
+	spinlock_t                 bs_slock;
 };
 
 /* global device status */
@@ -308,8 +310,6 @@ struct tw686x_vdev {
 	unsigned long 		   dma_err_count;
 	int			   bs_state;
 	unsigned long		   bs_frames_count;
-	unsigned long		   bs_on_num;
-	unsigned long		   bs_off_num;
 
 };
 
@@ -328,6 +328,7 @@ struct tw686x_adev {
 	unsigned int               blksize;
 	unsigned int               bufsize;
 	int			   dma_started;
+	int			   audio_lvl[TW686X_AUDIO_COUNT];
 	unsigned long long         period_elapsed_count[TW686X_AUDIO_COUNT];
 };
 
@@ -371,7 +372,7 @@ extern void tw686x_video_unregister(struct tw686x_vdev *dev);
 extern int  tw686x_video_irq(struct tw686x_vdev *dev, u32 dma_status, u32 pb_status);
 extern int  tw686x_video_daemon(struct tw686x_chip *chip, u32 dma_error);
 extern int  tw686x_video_status(struct tw686x_vdev *dev);
-extern int 	tw686x_video_resetdma(struct tw686x_chip* chip, u32 dma_cmd);
+extern int  tw686x_video_resetdma(struct tw686x_chip* chip, u32 dma_cmd);
 extern void tw686x_bs_handle(unsigned long data);
 extern void tw686x_stop_video_dma(struct tw686x_vdev *dev);
 extern void tw686x_start_video_dma(struct tw686x_vdev *dev);

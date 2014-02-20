@@ -148,41 +148,40 @@ static struct tw686x_fmt *format_by_fourcc(unsigned int fourcc)
 }
 
 
-extern void tw686x_start_video_dma(struct tw686x_vdev *dev)
+void tw686x_start_video_dma(struct tw686x_vdev *dev)
 {
 	struct tw686x_fh *fh = dev->fh;
 
-	printk(KERN_INFO "tw6869[%d]: video%d: DMA on\n",
-			 dev->chip->nr,
-			 dev->chip->nr*8 + dev->channel_id);
-        fh->active_vb = (void *)dev->fakevb_dma;
-        fh->next_vb = (void *)dev->fakevb_dma;
-        spin_lock(&dev->chip->devrun_slock);
-        tw686x_dev_set_dmabuf(dev, 0, &dev->fakevb_dma, true);
-        tw686x_dev_set_dmabuf(dev, 1, &dev->fakevb_dma, true);
-        if (dev->buf_needs == 4) {
-                tw686x_dev_set_dmabuf(dev, 2, &dev->fakevb_dma, true);
-                tw686x_dev_set_dmabuf(dev, 3, &dev->fakevb_dma, true);
-        }
-        dev->bs_state = false;
-        dev->bs_frames_count = 0;
-        dev->dma_started = true;
-        tw686x_dev_run(dev, true);
-        spin_unlock(&dev->chip->devrun_slock);
+	fh->active_vb = (void *)dev->fakevb_dma;
+	fh->next_vb = (void *)dev->fakevb_dma;
+	spin_lock(&dev->chip->devrun_slock);
+        printk(KERN_INFO "tw6869[%d]: video%d: DMA on\n",
+                         dev->chip->nr,
+                         dev->chip->nr*8 + dev->channel_id);
+	tw686x_dev_set_dmabuf(dev, 0, &dev->fakevb_dma, true);
+	tw686x_dev_set_dmabuf(dev, 1, &dev->fakevb_dma, true);
+	if (dev->buf_needs == 4) {
+		tw686x_dev_set_dmabuf(dev, 2, &dev->fakevb_dma, true);
+		tw686x_dev_set_dmabuf(dev, 3, &dev->fakevb_dma, true);
+	}
+	dev->bs_state = false;
+	dev->bs_frames_count = 0;
+	dev->dma_started = true;
+	tw686x_dev_run(dev, true);
+	spin_unlock(&dev->chip->devrun_slock);
 
-        return;
+	return;
 }
 
 
-extern void tw686x_stop_video_dma(struct tw686x_vdev *dev)
+void tw686x_stop_video_dma(struct tw686x_vdev *dev)
 {
         struct tw686x_fh *fh = dev->fh;
 
+        spin_lock(&dev->chip->devrun_slock);
         printk(KERN_INFO "tw6869[%d]: video%d: BS mode on\n",
                          dev->chip->nr,
                          dev->chip->nr*8 + dev->channel_id);
-
-        spin_lock(&dev->chip->devrun_slock);
         dev->bs_state = true;
         dev->bs_frames_count = 0;
         dev->dma_started = false;
@@ -208,13 +207,11 @@ static void tw6869_activate_vb(struct tw686x_vdev *dev, int pb)
 	struct videobuf_buffer *vb;
 	unsigned long flags = 0;
 
-/*
 	if (!dev->dma_started) {
 		printk(KERN_ERR "dma is not started: chip %d, dev %d",
 				dev->chip->nr, dev->channel_id);
 		return;
 	}
-*/
 	spin_lock_irqsave(&fh->slock, flags);
 	// blue screen on
 	if (fh->active_vb == NULL && fh->next_vb == NULL) {
@@ -256,6 +253,24 @@ extern void tw686x_bs_handle(unsigned long data)
 	bool good_signal;
 
 
+	spin_lock(&chip->bs_slock);
+	if (chip->bs_sleep_sec) {
+		for (i=0; i<chip->vid_count; i++) {
+			dev = chip->vid_dev[i];
+			fh = dev->fh;
+			if (dev->bs_state) {
+				spin_lock_irqsave(&fh->slock, flags);
+				tw686x_start_video_dma(dev);
+				spin_unlock_irqrestore(&fh->slock, flags);
+			}
+		}
+		mod_timer(&chip->bs_timer, jiffies + chip->bs_sleep_sec * HZ);
+		chip->bs_sleep_sec = 0;
+		spin_unlock(&chip->bs_slock);
+		return;
+	}
+	spin_unlock(&chip->bs_slock);
+
 	for (i=0; i<chip->vid_count; i++) {
 		dev = chip->vid_dev[i];
 		if (!dev->dma_started && !dev->bs_state)
@@ -270,7 +285,7 @@ extern void tw686x_bs_handle(unsigned long data)
 		if (dev->bs_state) {
 			if (good_signal) {
 				dev->bs_frames_count++;
-				if (dev->bs_frames_count == dev->bs_off_num) {
+				if (dev->bs_frames_count == tw686x_bs_off_frames) {
 					spin_lock_irqsave(&fh->slock, flags);
 					tw686x_start_video_dma(dev);
 					spin_unlock_irqrestore(&fh->slock, flags);
@@ -284,7 +299,7 @@ extern void tw686x_bs_handle(unsigned long data)
 		} else {
 			if (!good_signal) {
 				dev->bs_frames_count += tw686x_bs_inc_coef;
-				if (dev->bs_frames_count >= dev->bs_on_num) {
+				if (dev->bs_frames_count >= tw686x_bs_on_frames) {
 					spin_lock_irqsave(&fh->slock, flags);
 					tw686x_stop_video_dma(dev);
 					spin_unlock_irqrestore(&fh->slock, flags);
@@ -667,7 +682,6 @@ static int video_open(struct file *file)
         dev->bs_state = false;
         dev->bs_frames_count = 0;
 
-
         mutex_lock(&chip->ring_lock);
         err = tw6869_ring_start(chip);
         if (err) {
@@ -767,24 +781,24 @@ static int video_release(struct inode *inode, struct file *file)
 	if (res_check(fh, RESOURCE_VIDEO)) {
 		res_free(dev,fh,RESOURCE_VIDEO);
 	        spin_lock(&dev->chip->devrun_slock);
+		tw686x_dev_run(dev, false);
 		dev->bs_state = false;
 		dev->dma_started = false;
-		tw686x_dev_run(dev, false);
 		spin_unlock(&dev->chip->devrun_slock);
 		videobuf_streamoff(&fh->vidq);
 	}
 
 	spin_lock(&dev->chip->devrun_slock);
+	tw686x_dev_run(dev, false);
 	dev->bs_state = false;
 	dev->dma_started = false;
-	tw686x_dev_run(dev, false);
 	spin_unlock(&dev->chip->devrun_slock);
 	if (fh->vidq.read_buf) {
 		buffer_release(&fh->vidq, fh->vidq.read_buf);
 		kfree(fh->vidq.read_buf);
 	}
 	mutex_lock(&chip->ring_lock);
-        tw6869_ring_stop(chip);
+	tw6869_ring_stop(chip);
 	mutex_unlock(&chip->ring_lock);
 
 	videobuf_mmap_free(&fh->vidq);
@@ -1520,10 +1534,6 @@ int tw686x_video_register(struct tw686x_vdev *dev)
 	dev->ctl_saturation = 0x80;
 	do_gettimeofday(&dev->lastvb_ts);
 	do_gettimeofday(&dev->lastirq_ts);
-
-	// set bs params
-	dev->bs_on_num = tw686x_bs_on_sec * tw686x_bs_inc_coef * 25;
-	dev->bs_off_num = tw686x_bs_off_sec * 25;
 
 	// create v4l devices
 	vfd = video_device_alloc();

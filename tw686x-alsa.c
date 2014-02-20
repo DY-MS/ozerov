@@ -439,6 +439,8 @@ int tw686x_alsa_create(struct tw686x_adev *dev, unsigned int tw686x_audio_rate)
 	dev->rate = tw686x_audio_rate;
 	dev->bits = TW686X_AUDIO_BITS;
 	dev->dma_started = 0;
+	for (i=0; i<TW686X_AUDIO_COUNT; i++)
+		dev->audio_lvl[i] = TW6869_DEFAULT_AUDIO_LVL;
 //	printk(KERN_ERR "in alsa hw params: first run: periods-%d, period_size (blksize)-%d, bufsize-%d, rate-%d, bits-%d",
 //                             dev->blocks, dev->blksize, dev->bufsize, dev->rate, dev->bits);
 	tw686x_dev_set_audio(dev->chip, dev->rate, dev->bits, 1, dev->blksize);
