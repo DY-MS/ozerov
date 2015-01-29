@@ -739,7 +739,7 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 			tw_write(TW6864_R_DMA_CMD, 0);
 			tw_write(TW6864_R_DMA_CMD, dma_cmd);
 			spin_unlock(&vdev->chip->devrun_slock);
-			printk(KERN_INFO "irq timeout, chip %d, dma_status %X, "
+			printk(KERN_ERR "irq timeout, chip %d, dma_status %X, "
 					 "dma_error %X, dma_cmd %X", chip->nr,
 					 dma_status, dma_error, dma_cmd);
 		}
