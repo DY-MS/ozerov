@@ -43,7 +43,7 @@
 #include <sound/core.h>
 #include <sound/pcm.h>
 
-#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 9)
+#define TW686X_VERSION_CODE KERNEL_VERSION(0, 9, 12)
 
 #include "i2c-sw.h"
 

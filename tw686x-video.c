@@ -1189,6 +1189,7 @@ static int vidioc_s_input(struct file *file, void *priv, unsigned int i)
 	return 0;
 }
 
+/*
 static int vidioc_queryctrl(struct file *file, void *priv,
 			    struct v4l2_queryctrl *c)
 {
@@ -1205,6 +1206,7 @@ static int vidioc_queryctrl(struct file *file, void *priv,
 
 	return 0;
 }
+*/
 
 static int vidioc_g_ctrl(struct file *file, void *priv,
 			 struct v4l2_control *c)
@@ -1487,7 +1489,7 @@ static const struct v4l2_ioctl_ops video_ioctl_ops = {
 	.vidioc_enum_input    = vidioc_enum_input,
 	.vidioc_g_input       = vidioc_g_input,
 	.vidioc_s_input       = vidioc_s_input,
-	.vidioc_queryctrl     = vidioc_queryctrl,
+//	.vidioc_queryctrl     = vidioc_queryctrl,
 	.vidioc_g_ctrl        = vidioc_g_ctrl,
 	.vidioc_s_ctrl        = vidioc_s_ctrl,
 	.vidioc_streamon      = vidioc_streamon,

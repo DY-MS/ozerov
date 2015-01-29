@@ -299,7 +299,7 @@ static int tw6869_procfile_std_write(struct file *file, const char *buffer,
         }
 	ch = value/10;
 	std = value % 10;
-	if (std != 1 && std != 2) {
+	if (std !=0 && std != 1 && std != 2) {
 		printk(KERN_ERR "wrong standart\n");
 		return -EINVAL;
 	}
@@ -757,14 +757,14 @@ static irqreturn_t tw686x_irq(int irq, void *chip_id)
 int tw6869_chip_recover(struct tw686x_chip *chip)
 {
         int i, err;
-        unsigned long /*chip_flags, */int_flags;
+        unsigned long chip_flags, int_flags;
         u32 tmp;
         struct tw686x_vdev *vdev;
 	struct tw686x_adev *adev;
 	struct tw686x_fh *fh;
 
         printk(KERN_ERR "tw6869[%d]: recovering chip\n", chip->nr);
-//	spin_lock_irqsave(&chip->slock, chip_flags);
+	spin_lock_irqsave(&chip->slock, chip_flags);
         tw686x_reset(chip);
         free_irq(chip->pci->irq, chip);
         if (tw686x_enable_msi)
@@ -796,14 +796,15 @@ int tw6869_chip_recover(struct tw686x_chip *chip)
         for (i=0; i<chip->vid_count; i++) {
                 vdev = chip->vid_dev[i];
 		fh = vdev->fh;
-		if (vdev->dma_started) {
+		if (vdev->dma_started || vdev->bs_state) {
 	                spin_lock(&vdev->chip->devrun_slock);
 			tw686x_dev_set_dma(vdev, fh->width, fh->height,
 					   (fh->width*fh->fmt->depth) >> 3);
 			tw686x_dev_set_framerate(vdev, vdev->framerate,
 						 fh->vidq.field);
 			tw686x_dev_set_pixelformat(vdev, fh->fmt->fourcc);
-			tw686x_dev_run(vdev, true);
+			if (!vdev->bs_state)
+				tw686x_dev_run(vdev, true);
 			spin_unlock(&vdev->chip->devrun_slock);
 		}
 /*
@@ -814,7 +815,8 @@ int tw6869_chip_recover(struct tw686x_chip *chip)
 		}
 */
 	}
-        chip->bs_sleep_sec = 20;
+//        chip->bs_sleep_sec = 20;
+//	mod_timer(&chip->bs_timer, jiffies + chip->bs_sleep_sec * HZ);
 //        printk(KERN_ERR "tw6869[%d]: unlocking bs_slock\n", chip->nr);
 	spin_unlock(&chip->bs_slock);
 	adev = chip->aud_dev;
@@ -830,7 +832,7 @@ int tw6869_chip_recover(struct tw686x_chip *chip)
 		tw6869_set_audio_gain(adev, i, adev->audio_lvl[i]);
 //		spin_unlock(&adev->chip->devrun_slock);
 	}
-//	spin_unlock_irqrestore(&chip->slock, chip_flags);
+	spin_unlock_irqrestore(&chip->slock, chip_flags);
 	printk(KERN_ERR "tw6869[%d]: end recovering chip\n", chip->nr);
 
 	return 0;
