@@ -1,4 +1,0 @@
-0x614b3060	videobuf_to_vaddr	/root/tw6869/pluton_test/mod_tw6869_copy/tw6869	EXPORT_SYMBOL_GPL
-0xbf17a263	videobuf_queue_dma_contig_init	/root/tw6869/pluton_test/mod_tw6869_copy/tw6869	EXPORT_SYMBOL_GPL
-0x65942f2d	videobuf_dma_contig_free	/root/tw6869/pluton_test/mod_tw6869_copy/tw6869	EXPORT_SYMBOL_GPL
-0x6dabdb37	videobuf_to_dma_contig	/root/tw6869/pluton_test/mod_tw6869_copy/tw6869	EXPORT_SYMBOL_GPL
