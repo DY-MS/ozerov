@@ -481,7 +481,10 @@ static int tw686x_set_tvnorm(struct tw686x_vdev *dev, v4l2_std_id norm)
 	dev->tvnorm = norm;
 	tw686x_dev_set_standard(dev, norm, true);
 
-#if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
+
+#if(LINUX_VERSION_CODE >= KERNEL_VERSION(4,9,0))
+        call_all(dev->chip, video, s_std, norm);
+#elif(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 	call_all(dev->chip, core, s_std, norm);
 #endif
 	mutex_unlock(&dev->lock);
@@ -1096,6 +1099,23 @@ static int vidioc_g_std(struct file *file, void *priv, v4l2_std_id *tvnorms)
 	return 0;
 }
 
+
+#if(LINUX_VERSION_CODE >= KERNEL_VERSION(4,9,0))
+static int vidioc_s_std(struct file *file, void *priv, v4l2_std_id id)
+{
+        struct tw686x_fh *fh   = priv;
+        struct tw686x_vdev *dev = fh->dev;
+
+        dvprintk(DPRT_LEVEL0, dev, "%s(%08x)\n", __func__, (u32)id);
+
+        tw686x_set_tvnorm(dev, id);
+        if (dev->framerate == 0)
+                dev->framerate = TW686X_MAX_FRAMERATE(id);
+
+        return 0;
+}
+
+#else
 static int vidioc_s_std(struct file *file, void *priv, v4l2_std_id* id)
 {
 	struct tw686x_fh *fh   = priv;
@@ -1109,6 +1129,7 @@ static int vidioc_s_std(struct file *file, void *priv, v4l2_std_id* id)
 
 	return 0;
 }
+#endif
 
 static int vidioc_enum_input(struct file *file, void *priv,
 			     struct v4l2_input *i)
@@ -1309,7 +1330,9 @@ static int vidioc_g_register(struct file *file, void *priv,
 	struct tw686x_vdev *dev = fh->dev;
 	struct tw686x_chip *chip = dev->chip;
 
-#if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
+#if(LINUX_VERSION_CODE >= KERNEL_VERSION(4,9,0))
+
+#elif(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 	if (!v4l2_chip_match_host(&reg->match))
 		return -EINVAL;
 #else
@@ -1346,8 +1369,8 @@ static int vidioc_s_register(struct file *file, void *priv,
 	struct tw686x_chip *chip = dev->chip;
 
 	//dvprintk(1, dev, "%s(0x%08x, 0x%08x)\n", __func__, (u32)reg->reg, (u32)reg->val);
-
-#if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
+#if(LINUX_VERSION_CODE >= KERNEL_VERSION(4,9,0))
+#elif(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 	if (!v4l2_chip_match_host(&reg->match))
 		return -EINVAL;
 #else
@@ -1370,7 +1393,10 @@ static int vidioc_s_register(struct file *file, void *priv,
 }
 
 /* For other private ioctls */
-#if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,38))
+#if(LINUX_VERSION_CODE >= KERNEL_VERSION(4,9,0))
+static long vidioc_tw686x(struct file *file, void *priv,
+                          bool valid_prio, unsigned int cmd, void *arg)
+#elif(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,38))
 static long vidioc_tw686x(struct file *file, void *priv,
 			  bool valid_prio, int cmd, void *arg)
 #elif(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
@@ -1449,8 +1475,16 @@ int tw686x_video_status(struct tw686x_vdev *dev)
 
 /* ----------------------------------------------------------- */
 /* exported stuff                                              */
-
-#if(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
+#if(LINUX_VERSION_CODE >= KERNEL_VERSION(4,9,0))
+static const struct v4l2_file_operations video_fops = {
+        .owner         = THIS_MODULE,
+        .open          = video_open,
+        .release       = video_release,
+        .read          = video_read,
+        .poll          = video_poll,
+        .mmap          = video_mmap
+};
+#elif(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 static const struct v4l2_file_operations video_fops = {
 	.owner	       = THIS_MODULE,
 	.open	       = video_open,
@@ -1504,15 +1538,27 @@ static const struct v4l2_ioctl_ops video_ioctl_ops = {
 	.vidioc_default       = vidioc_tw686x,
 };
 
+
+#if(LINUX_VERSION_CODE >= KERNEL_VERSION(4,9,0))
 static struct video_device tw686x_video_template = {
 	.name                 = "tw6869-video",
 	.fops                 = &video_fops,
 	.minor                = -1,
 	.ioctl_ops 	          = &video_ioctl_ops,
 	.release                = video_device_release,
-	.tvnorms              = TW686X_NORMS,
-	.current_norm         = V4L2_STD_NTSC,
+	.tvnorms              = TW686X_NORMS
 };
+#else
+static struct video_device tw686x_video_template = {
+        .name                 = "tw6869-video",
+        .fops                 = &video_fops,
+        .minor                = -1,
+        .ioctl_ops                = &video_ioctl_ops,
+        .release                = video_device_release,
+        .tvnorms              = TW686X_NORMS,
+        .current_norm         = V4L2_STD_NTSC,
+};
+#endif
 
 int tw686x_video_register(struct tw686x_vdev *dev)
 {

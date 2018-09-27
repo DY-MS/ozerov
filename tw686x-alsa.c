@@ -389,12 +389,19 @@ static int snd_card_tw686x_pcm_init(struct tw686x_adev *dev)
 int tw686x_alsa_create(struct tw686x_adev *dev, unsigned int tw686x_audio_rate)
 {
 	static struct snd_device_ops ops = { NULL };
-	struct snd_card *card = NULL;
+	struct snd_card *card;
 	struct snd_kcontrol_new kctl;
 	int i, err;
 
 
+#if(LINUX_VERSION_CODE >= KERNEL_VERSION(3,15,0))
+	printk(KERN_ERR "create alsa card");
+	err = snd_card_new(&dev->chip->pci->dev, SNDRV_DEFAULT_IDX1, "TW6869", THIS_MODULE, 0, &card);
+
+#else
 	err = snd_card_create(-1, NULL, THIS_MODULE, 0, &card);
+#endif
+	printk(KERN_ERR "alsa card registered");
 	if (err < 0)
 		return err;
 
