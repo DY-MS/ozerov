@@ -1482,7 +1482,8 @@ static const struct v4l2_file_operations video_fops = {
         .release       = video_release,
         .read          = video_read,
         .poll          = video_poll,
-        .mmap          = video_mmap
+        .mmap          = video_mmap,
+        .unlocked_ioctl = video_ioctl2
 };
 #elif(LINUX_VERSION_CODE > KERNEL_VERSION(2,6,30))
 static const struct v4l2_file_operations video_fops = {
