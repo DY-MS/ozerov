@@ -1,4 +1,0 @@
-0xebf0e735	videobuf_to_vaddr	/root/drivers/tw6869/tw6869	EXPORT_SYMBOL_GPL
-0x77e3a655	videobuf_queue_dma_contig_init	/root/drivers/tw6869/tw6869	EXPORT_SYMBOL_GPL
-0xa1a9496f	videobuf_dma_contig_free	/root/drivers/tw6869/tw6869	EXPORT_SYMBOL_GPL
-0x7abae6c2	videobuf_to_dma_contig	/root/drivers/tw6869/tw6869	EXPORT_SYMBOL_GPL
